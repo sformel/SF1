@@ -195,7 +195,8 @@ SOIL_TEXT = {"live": "field-moist (live) salt marsh soil",
 
 def soil_isolation_source(soil, oil, phase):
     base = (f"Source material: salt marsh soil collected {SOIL_COLLECTED} from the 0-0.1 m "
-            f"horizon at {SOIL_SITE} ({SOIL_LATLON}), sieved to 6.35 mm and homogenized, so "
+            f"horizon at {SOIL_SITE} ({SOIL_LATLON}), sieved through 6.35 mm (1/4 inch) "
+            f"hardware cloth and homogenized, so "
             f"no sample retains depth stratification; {SOIL_TEXT[soil]}; {OIL_TEXT[oil]}.")
     if phase == "baseline":
         return base + (f" EXPERIMENTAL SAMPLE, NOT A FIELD SAMPLE: subsampled from the "
@@ -289,7 +290,8 @@ def soil_row(s):
                        f"experiment phase:{s['phase']}"),
         "pool_dna_extracts": "No",
         "samp_collect_device": "50 mL conical tube",
-        "samp_mat_process": ("Bulk source soil sieved to 6.35 mm and homogenized before use; "
+        "samp_mat_process": ("Bulk source soil sieved through 6.35 mm (1/4 inch) hardware cloth on a "
+                             "wooden frame, and homogenized, before use; "
                              "autoclaved fraction processed at 121 C for 60 min, rested 6 h, mixed "
                              "and autoclaved again. Sampled soil placed on dry ice within 5 min of "
                              "collection and stored at -20 C until extraction. DNA extracted from "
