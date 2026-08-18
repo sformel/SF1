@@ -111,81 +111,6 @@ def load_blocks():
 BLOCKS = load_blocks()
 
 # ----------------------------------------------------------------------------
-# Soil chemistry (LSU AgCenter)
-# ----------------------------------------------------------------------------
-# Exported from data/soil_chem/SF1_soil_chem_all_data.xls, sheet "data_cleaned":
-#   Rscript -e 'write.csv(readxl::read_excel(
-#     "../data/soil_chem/SF1_soil_chem_all_data.xls", sheet="data_cleaned"),
-#     "soil_chem_data_cleaned.csv", row.names=FALSE)'
-# Keyed by the ITS-style sample code, which is what the chemistry sheet uses.
-CHEM_ANALYTES = {          # csv column          -> (custom BioSample column, unit)
-    "Calcium, ppm":    ("mehlich3_calcium_ppm",    "ppm"),
-    "Copper, ppm":     ("mehlich3_copper_ppm",     "ppm"),
-    "Magnesium, ppm":  ("mehlich3_magnesium_ppm",  "ppm"),
-    "Phosphorus, ppm": ("mehlich3_phosphorus_ppm", "ppm"),
-    "Potassium, ppm":  ("mehlich3_potassium_ppm",  "ppm"),
-    "Sodium, ppm":     ("mehlich3_sodium_ppm",     "ppm"),
-    "Sulfur, ppm":     ("mehlich3_sulfur_ppm",     "ppm"),
-    "Zinc, ppm":       ("mehlich3_zinc_ppm",       "ppm"),
-}
-MEHLICH_METH = ("Mehlich 3 extraction (Mehlich 1984), Louisiana State University "
-                "AgCenter Soil Testing and Plant Analysis Lab, Baton Rouge, LA, USA")
-PH_METH      = ("1:1 soil:water suspension (McLean 1983), Louisiana State University "
-                "AgCenter Soil Testing and Plant Analysis Lab, Baton Rouge, LA, USA")
-CN_METH      = ("Dry combustion elemental analysis (McLean 1983), Louisiana State University "
-                "AgCenter Soil Testing and Plant Analysis Lab, Baton Rouge, LA, USA")
-
-def load_chem():
-    path = OUT / "soil_chem_data_cleaned.csv"
-    if not path.exists():
-        print(f"  WARNING: {path.name} absent - soil chemistry columns will be blank")
-        return {}
-    out = {}
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        for row in csv.DictReader(fh):
-            out[row["sampleID"].strip()] = row
-    return out
-
-CHEM = load_chem()
-
-def chem_fields(s):
-    """Return the chemistry columns for one soil sample, validating the join."""
-    blank = {c: "" for c, _ in CHEM_ANALYTES.values()}
-    blank.update({"ph": "", "ph_meth": "", "tot_nitro": "", "tot_nitro_cont_meth": "",
-                  "tot_n_meth": "", "tot_org_carb": "", "tot_org_c_meth": "",
-                  "heavy_metals": "", "heavy_metals_meth": ""})
-    row = CHEM.get(s["code_its"])
-    if row is None:
-        return blank
-    # The chemistry sheet independently records soil/oil/time; verify they agree
-    # with the design table before trusting the join.
-    exp_soil = "L" if s["soil"] == "live" else "S"
-    exp_oil  = "Y" if s["oil"] == "yes" else "N"
-    exp_time = "post-exp" if s["phase"] == "harvest" else "pre-exp"
-    for label, got, want in (("soil", row["soil"], exp_soil),
-                             ("oil", row["oil"], exp_oil),
-                             ("time", row["time"], exp_time)):
-        if got.strip() != want:
-            raise AssertionError(f"chemistry join mismatch for {s['code_its']}: "
-                                 f"{label} sheet={got!r} design={want!r}")
-    def num(col):
-        v = (row.get(col) or "").strip()
-        return f"{float(v):g}" if v else ""
-    out = {col: (f"{num(csvcol)} {unit}" if num(csvcol) else "")
-           for csvcol, (col, unit) in CHEM_ANALYTES.items()}
-    out["ph"] = num("pH (1:1 Water)")
-    out["ph_meth"] = PH_METH
-    out["tot_nitro"] = f"{num('pct_N')} percent"
-    out["tot_nitro_cont_meth"] = CN_METH
-    out["tot_n_meth"] = CN_METH
-    out["tot_org_carb"] = f"{num('pct_C')} percent"
-    out["tot_org_c_meth"] = CN_METH
-    out["heavy_metals"] = (f"copper:{num('Copper, ppm')} ppm;"
-                           f"zinc:{num('Zinc, ppm')} ppm")
-    out["heavy_metals_meth"] = MEHLICH_METH
-    return out
-
-# ----------------------------------------------------------------------------
 # Canonical sample table
 # ----------------------------------------------------------------------------
 OIL_TEXT = {"yes": "10% (v/v) weathered Deepwater Horizon crude oil",
@@ -249,12 +174,6 @@ SOIL_COLS = ["sample_name", "sample_title", "bioproject_accession", "organism",
              "collection_method", "isolation_source", "misc_param", "pool_dna_extracts",
              "samp_collect_device", "samp_mat_process", "samp_size", "samp_vol_we_dna_ext",
              "soil_type", "source_material_id", "store_cond",
-             # soil chemistry, LSU AgCenter
-             "ph", "ph_meth", "tot_nitro", "tot_nitro_cont_meth", "tot_n_meth",
-             "tot_org_carb", "tot_org_c_meth", "heavy_metals", "heavy_metals_meth",
-             "mehlich3_calcium_ppm", "mehlich3_copper_ppm", "mehlich3_magnesium_ppm",
-             "mehlich3_phosphorus_ppm", "mehlich3_potassium_ppm", "mehlich3_sodium_ppm",
-             "mehlich3_sulfur_ppm", "mehlich3_zinc_ppm",
              # custom attributes (NCBI accepts extra columns as free-text attributes)
              "soil_treatment", "oil_treatment", "experiment_phase", "mesocosm_id",
              "experimental_block", "days_incubated",
@@ -269,7 +188,7 @@ def soil_row(s):
              else f"replicate {s['rep']}")
     title = (f"Growth-chamber mesocosm soil, {s['soil']} soil, "
              f"{'oiled' if s['oil']=='yes' else 'unoiled'}, {phase_label}, {which}")
-    row = {
+    return {
         "sample_name": s["soil_sample_name"],
         "sample_title": title,
         "bioproject_accession": BIOPROJECT,
@@ -314,7 +233,6 @@ def soil_row(s):
                         "16S rRNA V4 and fungal ITS1 amplicons were generated from this same "
                         "DNA extract. This is an experimental sample, not a field sample."),
     }
-    row.update(chem_fields(s))
     return row
 
 # ----------------------------------------------------------------------------

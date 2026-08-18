@@ -52,28 +52,29 @@ BioSamples but 40 soil-derived runs.
 Roots and soil from the same mesocosm are separate BioSamples (different biological
 material), linked by the custom `mesocosm_id` attribute.
 
-## Soil chemistry
+## Soil chemistry is deliberately NOT here
 
-All 20 soil BioSamples carry their LSU AgCenter measurements. Source:
-`data/soil_chem/SF1_soil_chem_all_data.xls`, sheet `data_cleaned`, exported here as
-`soil_chem_data_cleaned.csv`.
+The LSU AgCenter panel (Mehlich-3 P/K/Ca/Mg/Na/S/Cu/Zn, pH, %C, %N) was mapped into these
+BioSamples and then removed. It will be archived separately at Zenodo instead.
 
-| Measurement | BioSample field |
-|---|---|
-| pH (1:1 water) | `ph` + `ph_meth` |
-| % C | `tot_org_carb` + `tot_org_c_meth` |
-| % N | `tot_nitro` + `tot_nitro_cont_meth`, `tot_n_meth` |
-| Cu, Zn | `heavy_metals` + `heavy_metals_meth` |
-| Ca, Cu, Mg, P, K, Na, S, Zn | custom columns `mehlich3_<element>_ppm` |
+The reason is that MIMARKS has no field that honestly fits the two headline measurements:
 
-The Mehlich-3 elements get custom columns rather than being crammed into `misc_param`, so
-they stay machine-readable. Cu and Zn appear in both places — once as MIMARKS `heavy_metals`,
-once as Mehlich-3 values with the rest of the suite.
+- **`tot_org_carb` expects total *organic* carbon in g C/kg soil.** The AgCenter panel measures
+  **total** carbon by dry combustion. In salt marsh soil with shell fragments, carbonate carbon
+  inflates total C above organic C by an unknown amount. There is no generic total-carbon field
+  in the package — `tot_org_carb` and `tot_org_c_meth` are the only carbon fields it has.
+- **`heavy_metals` invites a contamination reading these numbers cannot support.** Mehlich-3
+  extractable Cu and Zn are plant-available micronutrient indices, not total metal content.
+  In a Deepwater Horizon study that misreads badly.
 
-**The join is validated, not assumed.** The chemistry sheet independently records `soil`,
-`oil` and `time` for each sample; the builder asserts these agree with the design table for
-all 20 samples before writing any value. This also independently confirms the bucket→treatment
-decode. A mismatch aborts the build.
+Forcing the data into approximately-right fields would have been worse than leaving it out.
+`soil_chem_data_cleaned.csv` stays in this directory, staged for the Zenodo package.
+
+One thing worth preserving from that work: the chemistry sheet independently records `soil`,
+`oil` and `time` per sample, and all 20 rows agreed with the design table derived from
+`SF1_detailed_methods.docx`. That is an independent confirmation of the bucket-to-treatment
+decode, obtained from a file that knows nothing about the block assignments. Worth re-running
+as a check when the Zenodo package is built.
 
 ## Sample naming
 
