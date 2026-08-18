@@ -17,6 +17,7 @@ Run PERMANOVA and make PCA, PCoA, and NMDS of 16S and ITS based on Aitchison, Br
 ```{r, echo = FALSE, message = FALSE}
 library(here)
 library(readxl)
+library(plyr)
 library(tidyverse)
 library(phyloseq)
 library(iNEXT)
@@ -26,6 +27,7 @@ library(car)
 library(cowplot)
 library(compositions)
 library(vegan)
+library(ggcorrplot)
 ```
 
 ## Set up aesthetic for plotting
@@ -104,8 +106,6 @@ any(rownames(samdf)!=samdf$sampleID)
 samdf$time <- factor(samdf$time, levels = c("pre-exp","post-exp"))
 
 #rename factors  
-library(plyr)
-
 samdf$soil <- revalue(samdf$soil, c("L"="Live Soil", "S"="Autoclaved Soil"))
 samdf$oil <- revalue(samdf$oil, c("Y"="Oiled", "N"="No Oil"))
 samdf$time <- revalue(samdf$time, c("pre-exp"="Pre-Experiment", "post-exp"="Post-Experiment"))
@@ -130,6 +130,11 @@ rm(taxa)
 #rename for 16S
 SF1.16S <- SF1
 rm(SF1)
+
+SF1.16S.noCL.noMT <- SF1.16S %>% 
+  subset_taxa( Family!= "Mitochondria" & Order!="Chloroplast")
+
+SF1.16S <- SF1.16S.noCL.noMT
 ```
 
 ## Import ITS phyloseq object and clean
@@ -179,6 +184,7 @@ samdf$Treatment <- factor(samdf$Treatment, levels = c("Live Soil , No Oil","Live
 sample_data(SF1) <- samdf
 rm(samdf)
 SF1.ITS <- SF1
+
 rm(SF1)
 
 ```
@@ -196,6 +202,11 @@ df.meta <- sample_data(SF1.post.16S) %>%
   data.frame()
 
 clr.df <- clr(df)
+
+#Does filtering out rare species make a difference?  No.
+clr.df.dom <- clr.df[,colSums(clr.df) > 30]
+clr.df <- clr.df.dom
+
 pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
 
 PCA.loadings=pca$rotation
@@ -205,6 +216,8 @@ PCA.scores = pca$x
 comm.df <- clr.df %>% 
   as.data.frame()
 
+#for PERMANOVA with all chemistry
+comm.df.16S <- comm.df
 ```
 
 #### Plot PCA - Aitchison
@@ -215,7 +228,7 @@ comm.df <- clr.df %>%
 pca.sum <- as.data.frame(summary(pca)$importance)
 df.PCA <- cbind(PCA.scores,df.meta)
 
-ggplot(data = df.PCA, 
+PCA.16S <- ggplot(data = df.PCA, 
                 aes(x = PC1, 
                     y = PC2, 
                     shape = soil,
@@ -225,7 +238,7 @@ ggplot(data = df.PCA,
        x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
        y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
 
-  #ggsave(".png", width = 10, height = 7, units = "in")
+PCA.16S
 
 ```
 
@@ -234,24 +247,42 @@ ggplot(data = df.PCA,
 ```{r}
 
 set.seed(1)
-mod1 <- adonis(comm.df ~ soil*oil, data = df.meta, method = "euclidean") 
+mod1 <- adonis(comm.df ~ soil*oil, data = df.meta, permutations = 9999, method = "euclidean") 
 mod1
+
+A <- vegdist(x = comm.df, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
+```
+
+PERMANOVA was significant for autoclaving but not for oil addition.  PERMDISP was not significant.
+
+#### NMDS
+
+```{r}
+
+A <- metaMDS(comm = comm.df, distance = "euclidean") 
+
+cbind(df.meta, A$points) %>% 
+  ggplot(aes(x = MDS1,
+             y = MDS2,
+             shape = soil,
+                    fill = oil)) +
+  my.scale_aes
+
+```
+
+## Most abundant taxa
+
+```{r}
+
+SF1.16S
 
 ```
 
 ### Plot and PERMANOVA (adonis) of 16S - Bray-Curtis
-
-```{r}
-
-SF1.post.16S <- prune_samples(sample_data(SF1.16S)$time=="Post-Experiment", SF1.16S)
-
-df <- otu_table(SF1.post.16S) %>% 
-  as.data.frame()
-
-df.meta <- sample_data(SF1.post.16S) %>% 
-  data.frame()
-
-```
 
 #### Plot PCoA - BC
 
@@ -274,7 +305,6 @@ ggplot(data = B$data,
        x = "Axis 1",
        y = "Axis 2")
 
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Plot NMDS - BC
@@ -297,29 +327,31 @@ ggplot(data = B$data,
   labs(title = "SF1 16S NMDS on Bray-Curtis - post experiment", 
        caption = paste("stress = ", round(SF1.ord$stress, digits = 2), sep = " "))
 
-
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Permanova - BC
 
 ```{r}
 
+#uses un-transformed OTU table
 set.seed(1)
-mod1 <- adonis(df ~ soil*oil, data = df.meta, method = "bray") 
+mod1 <- adonis(df ~ soil*oil, data = df.meta, permutations = 9999, method = "bray") 
 mod1
 
+A <- vegdist(x = df, method = "bray")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
 ```
+
+Bray-Curtis may be significant for soil, but also is significant for beta dispersion.
 
 ### Plot and PERMANOVA (adonis) of 16S - Jaccard index
 
 ```{r}
 
-SF1.post.16S <- prune_samples(sample_data(SF1.16S)$time=="Post-Experiment", SF1.16S)
-
-#make binary
-df <- otu_table(SF1.post.16S) %>% 
-  as.data.frame()
+#make OTUs binary
 
 df[df > 0] <- 1
 
@@ -350,8 +382,6 @@ ggplot(data = B$data,
   labs(title = "PCoA on 16S Metagenome - Jaccard",
        x = "Axis 1",
        y = "Axis 2")
-
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Plot NMDS - Jaccard
@@ -372,7 +402,6 @@ ggplot(data = B$data,
   my.scale_aes +
   labs(title = "SF1 16S NMDS on Jacard - post experiment")
 
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Permanova - Jaccard
@@ -380,11 +409,17 @@ ggplot(data = B$data,
 ```{r}
 
 set.seed(1)
-mod1 <- adonis(df ~ soil*oil, data = df.meta, method = "jaccard", binary = TRUE) 
+mod1 <- adonis(df ~ soil*oil, data = df.meta, permutations = 9999, method = "jaccard", binary = TRUE) 
 mod1
+
+A <- vegdist(x = df, method = "jaccard", binary = TRUE)
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
 
 ```
 
+Same as Bray-Curtis, significant for soil but also for dispersion.
 ## ITS
 
 ### Plot and PERMANOVA (adonis) of ITS - Aitchison
@@ -409,6 +444,9 @@ PCA.scores = pca$x
 comm.df <- clr.df %>% 
   as.data.frame()
 
+#For analysis with chemistry below
+comm.df.ITS <- comm.df
+
 ```
 
 ## Permanova - Aitchison
@@ -416,10 +454,11 @@ comm.df <- clr.df %>%
 ```{r}
 
 set.seed(1)
-mod1 <- adonis(comm.df ~ soil*oil, data = df.meta, method = "euclidean") 
+mod1 <- adonis(comm.df ~ soil*oil, data = df.meta, permutations = 9999, method = "euclidean") 
 mod1
 
 ```
+Not significant, no need for dispersion test.
 
 ## Plot PCA - Aitchison
 
@@ -429,7 +468,7 @@ mod1
 pca.sum <- as.data.frame(summary(pca)$importance)
 df.PCA <- cbind(PCA.scores,df.meta)
 
-ggplot(data = df.PCA, 
+PCA.ITS <- ggplot(data = df.PCA, 
                 aes(x = PC1, 
                     y = PC2, 
                     shape = soil,
@@ -439,24 +478,12 @@ ggplot(data = df.PCA,
        x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
        y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
 
-  #ggsave(".png", width = 10, height = 7, units = "in")
-
+PCA.ITS
 ```
 
 
 ### PERMANOVA (adonis) of ITS - Bray-Curtis
 
-```{r}
-
-SF1.post.ITS <- prune_samples(sample_data(SF1.ITS)$time=="Post-Experiment", SF1.ITS)
-
-df <- otu_table(SF1.post.ITS) %>% 
-  as.data.frame()
-
-df.meta <- sample_data(SF1.post.ITS) %>% 
-  data.frame()
-
-```
 ## Plot
 
 Used PCoA so it can be compared to the PCA (which is the equivalent when PCoA is based on Euclidean)
@@ -478,7 +505,6 @@ ggplot(data = B$data,
        x = "Axis 1",
        y = "Axis 2")
 
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 ## Plot
 
@@ -500,27 +526,21 @@ ggplot(data = B$data,
   labs(title = "SF1 ITS NMDS on Bray-Curtis - post experiment", 
        caption = paste("stress = ", round(SF1.ord$stress, digits = 2), sep = " "))
 
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Permanova
 ```{r}
 
 set.seed(1)
-mod1 <- adonis(df ~ soil*oil, data = df.meta, method = "bray") 
+mod1 <- adonis(df ~ soil*oil, data = df.meta, permutations = 9999, method = "bray") 
 mod1
 
 ```
+Not signifcant, not need for dispersion test.
 
 ### PERMANOVA (adonis) of ITS - Jaccard index
 
 ```{r}
-
-SF1.post.ITS <- prune_samples(sample_data(SF1.ITS)$time=="Post-Experiment", SF1.ITS)
-
-#make binary
-df <- otu_table(SF1.post.ITS) %>% 
-  as.data.frame()
 
 df[df > 0] <- 1
 
@@ -550,8 +570,6 @@ ggplot(data = B$data,
   labs(title = "PCoA on ITS Metagenome - Jaccard",
        x = "Axis 1",
        y = "Axis 2")
-
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 ## Plot
 
@@ -572,14 +590,530 @@ ggplot(data = B$data,
   my.scale_aes +
   labs(title = "SF1 ITS NMDS on Jacard - post experiment")
 
-#ggsave(".png", width = 10, height = 7, units = "in")
 ```
 
 ## Permanova
 ```{r}
 
 set.seed(1)
-mod1 <- adonis(df ~ soil*oil, data = df.meta, method = "jaccard", binary = TRUE) 
+mod1 <- adonis(df ~ soil*oil, data = df.meta, permutations = 9999, method = "jaccard", binary = TRUE) 
 mod1
+
+A <- vegdist(x = df, method = "jaccard", binary = TRUE)
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+```
+
+Significant for soil and for beta dispersion.
+
+## Plot Figture of ITS and 16S PCA
+
+This is based on Aitchison distance.
+
+```{r}
+
+top <- plot_grid(PCA.ITS + 
+            theme(legend.position = "none") +
+            labs(title = NULL, 
+                 subtitle = "Fungi"),
+            PCA.16S + 
+            theme(legend.position = "none") + 
+            labs(title = NULL,
+                 subtitle = "Bacteria"),
+          labels = "AUTO")
+
+bottom <- get_legend(PCA.16S + 
+            theme(legend.position = "bottom"))
+
+final <- plot_grid(top, bottom, ncol = 1, rel_heights = c(1, 0.1))
+
+final 
+
+ggsave(here::here("figs", "manuscript", "beta_div", "SF1_beta_div.png"), width = 10, height = 7, units = "in")
+```
+
+### Public Defense Version
+
+```{r}
+
+top <- plot_grid(PCA.ITS +
+                   theme(legend.position = "none") +
+            labs(title = NULL, 
+                 subtitle = "Fungi"),
+            PCA.16S + 
+            theme(legend.position = "none") + 
+            labs(title = NULL,
+                 subtitle = "Bacteria"))
+
+bottom <- get_legend(PCA.16S + 
+            theme(legend.position = "bottom") +
+                   guides(fill=guide_legend(override.aes=list(shape=21, size = 5)),
+                          shape=guide_legend(override.aes=list(size = 5))))
+
+plot_grid(top, bottom, ncol = 1, rel_heights = c(1, 0.1))
+
+
+ggsave(here::here("figs", "manuscript", "beta_div", "SF1_beta_div_public_defense.png"), width = 7, height = 5)
+```
+
+
+## RDA model with chemistry 
+
+To look at how chemistry explains species composition.  First CLR transform chemistry.  
+
+Note that vegan uses QR composition so scaling and centering isn't necessary:
+https://stat.ethz.ch/pipermail/r-sig-ecology/2010-April/001196.html
+
+
+```{r}
+#Scale chemistry
+
+SF1.post.ITS <- prune_samples(sample_data(SF1.ITS)$time=="Post-Experiment", SF1.ITS)
+
+
+df.meta <- sample_data(SF1.post.ITS) %>% 
+  data.frame()
+
+#Convert %C and N to ppm
+df.meta$Percent.Carbon <- df.meta$Percent.Carbon*10000
+df.meta$Percent.Nitrogen <- df.meta$Percent.Nitrogen*10000
+
+clr.df.meta <- clr(df.meta[,c(5:7,9:15)])
+
+clr.df.meta <- as.data.frame(clr.df.meta)
+clr.df.meta$pH <- df.meta$pH
+clr.df.meta$soil <- df.meta$soil
+clr.df.meta$oil <- df.meta$oil
+```
+
+### Test for collinearity
+
+Test if we can improve the model by removing chemical measurements with high collinearity.
+```{r}
+
+#make full model without treatments
+RDA.16S <- rda(comm.df.16S ~ Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+#Get VIF scores
+vif.cca(RDA.16S)
+```
+
+Returns NA for some variables and the rest are extremely high, indicating multicollinearity. Doesn't necessarily mean any should be thrown out, but the NAs mean that some are perfectly correlated with others which holds up in the correlation plot below.
+
+```{r}
+
+#how bad are the correlations among explanatory factors?
+ggcorrplot(cor(clr.df.meta[,1:11]), hc.order = TRUE, type = "lower",
+           lab = TRUE)
+
+```
+
+Remove variables to improve VIF scores by removing one of any paris with a correlation of 0.9 or higher.  So I'm only trying to remove positivie relationships.
+
+```{r}
+
+#make full model without treatments
+RDA.16S <- rda(comm.df.16S ~ Calcium + Magnesium + pH + Phosphorus + Potassium + Sulfur + Percent.Nitrogen, data = clr.df.meta)
+
+#Copper is highly correlated with sulfur and % Carbon
+#Zinc is highly correlated with Calcium
+#Sodium is highly correlated with potassium
+#pH and percent Carbon are highly correlated.  Since % Carbon is a no-brainer with the oil addition, I'm going to leave pH in since it provides more information about how the chemnistry changes.
+
+#Get VIF scores
+vif.cca(RDA.16S)
+
+```
+
+#### 16S Model
+```{r}
+
+#Check that the best model are the treatments as explanatory variables.  This would make sense because all the chemistry should have more variation than a categorical variable.
+
+RDA.16S <- rda(comm.df.16S ~ soil + oil + Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA.16S <- rda(comm.df.16S ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.16S, scope = formula(RDA.16S), direction = "forward")
+
+```
+
+The above chooses soil only.  Let's see what happens if we take out soil and oil and use the elements selected above.
+
+```{r}
+
+
+RDA.16S <- rda(comm.df.16S ~ Calcium + Magnesium + pH + Phosphorus + Potassium + Sulfur + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA.16S <- rda(comm.df.16S ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.16S, scope = formula(RDA.16S), direction = "both")
+
+```
+
+Independently, Potassium, Sodium, Sulfur, and Magnesium are signficiant.  But Potassium is the only element that is significant when the whole model is run.
+
+#### ITS Model
+```{r}
+
+RDA.ITS <- rda(comm.df.ITS ~ soil + oil + Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA.ITS <- rda(comm.df.ITS ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.ITS, scope = formula(RDA.ITS), direction = "both")
+
+```
+
+The above chooses the null model.  Let's see what happens if we take out soil and oil.
+
+```{r}
+
+RDA.ITS <- rda(comm.df.ITS ~ Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA.ITS <- rda(comm.df.ITS ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.ITS, scope = formula(RDA.ITS), direction = "forward")
+
+```
+
+Null is still the best model.
+
+##  What about Time? i.e. pre/post differences?
+
+Also, check for contamination.
+
+#### Plot and PERMANOVA (adonis) of 16S - Aitchison
+
+```{r}
+
+df <- otu_table(SF1.16S) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.16S) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.16S.all <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    color = time,
+                    shape = soil,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on 16S Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.16S.all
+
+```
+
+#### Plot and PERMANOVA (adonis) of ITS - Aitchison
+
+```{r}
+
+df <- otu_table(SF1.ITS) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.ITS) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.ITS.all <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    color = time,
+                    shape = soil,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on ITS Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.ITS.all
+
+```
+
+##  What about within autoclave treamtents?  Can you tell the difference between oiled and unoiled samples?
+
+
+#### Plot and PERMANOVA (adonis) of 16S - Aitchison
+
+```{r}
+
+SF1.live.16S <- prune_samples(sample_data(SF1.16S)$soil=="Live Soil" & sample_data(SF1.16S)$time=="Post-Experiment", SF1.16S)
+
+df <- otu_table(SF1.live.16S) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.live.16S) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+#Convert %C and N to ppm
+df.meta$Percent.Carbon <- df.meta$Percent.Carbon*10000
+df.meta$Percent.Nitrogen <- df.meta$Percent.Nitrogen*10000
+
+clr.df.meta <- clr(df.meta[,c(5:7,9:15)])
+
+clr.df.meta <- as.data.frame(clr.df.meta)
+clr.df.meta$pH <- df.meta$pH
+clr.df.meta$soil <- df.meta$soil
+clr.df.meta$oil <- df.meta$oil
+
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.16S.live <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on 16S Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.16S.live
+
+```
+#### PERMANOVA
+
+```{r}
+
+adonis(comm.df ~ oil, method = "euclidean", permutations = 9999, data = df.meta)
+
+RDA.16S <- rda(comm.df ~ Calcium + Copper + pH + Phosphorus  + Zinc + Percent.Carbon + Percent.Nitrogen + Potassium + Sodium + Sulfur + Magnesium, data = clr.df.meta, )
+
+null.RDA.16S <- rda(comm.df ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.16S, scope = formula(RDA.16S), direction = "both")
+
+```
+
+#### Plot and PERMANOVA (adonis) of 16S - Aitchison
+
+```{r}
+
+SF1.auto.16S <- prune_samples(sample_data(SF1.16S)$soil=="Autoclaved Soil" & sample_data(SF1.16S)$time=="Post-Experiment", SF1.16S)
+
+df <- otu_table(SF1.auto.16S) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.auto.16S) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+#Convert %C and N to ppm
+df.meta$Percent.Carbon <- df.meta$Percent.Carbon*10000
+df.meta$Percent.Nitrogen <- df.meta$Percent.Nitrogen*10000
+
+clr.df.meta <- clr(df.meta[,c(5:7,9:15)])
+
+clr.df.meta <- as.data.frame(clr.df.meta)
+clr.df.meta$pH <- df.meta$pH
+clr.df.meta$soil <- df.meta$soil
+clr.df.meta$oil <- df.meta$oil
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.16S.auto <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on 16S Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.16S.auto
+
+```
+#### PERMANOVA
+
+```{r}
+
+adonis(comm.df ~ oil, method = "euclidean", permutations = 9999, data = df.meta)
+
+RDA.16S <- rda(comm.df ~ Calcium + Copper + pH + Phosphorus  + Zinc + Percent.Carbon + Percent.Nitrogen + Potassium + Sodium + Sulfur + Magnesium, data = clr.df.meta, )
+
+null.RDA.16S <- rda(comm.df ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA.16S, scope = formula(RDA.16S), direction = "both")
+```
+
+### ITS
+
+#### Plot and PERMANOVA (adonis) of ITS - Aitchison
+
+```{r}
+
+SF1.live.ITS <- prune_samples(sample_data(SF1.ITS)$soil=="Live Soil" & sample_data(SF1.ITS)$time=="Post-Experiment", SF1.ITS)
+
+df <- otu_table(SF1.live.ITS) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.live.ITS) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.ITS.live <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on ITS Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.ITS.live
+
+```
+#### PERMANOVA
+
+```{r}
+
+adonis(comm.df ~ oil, method = "euclidean", permutations = 9999, data = df.meta)
+
+```
+
+#### Plot and PERMANOVA (adonis) of ITS - Aitchison
+
+```{r}
+
+SF1.auto.ITS <- prune_samples(sample_data(SF1.ITS)$soil=="Autoclaved Soil" & sample_data(SF1.ITS)$time=="Post-Experiment", SF1.ITS)
+
+df <- otu_table(SF1.auto.ITS) %>% 
+  as.data.frame()
+
+df.meta <- sample_data(SF1.auto.ITS) %>% 
+  data.frame()
+
+clr.df <- clr(df)
+pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#For below analyses
+comm.df <- clr.df %>% 
+  as.data.frame()
+
+```
+
+#### Plot PCA - Aitchison
+
+```{r}
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+PCA.ITS.auto <- ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(title = "PCA on ITS Metagenome - Aitchison",
+       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+PCA.ITS.auto
+
+```
+#### PERMANOVA
+
+```{r}
+
+adonis(comm.df ~ oil, method = "euclidean", permutations = 9999, data = df.meta)
 
 ```

@@ -181,6 +181,10 @@ samdf$Treatment <- factor(samdf$Treatment, levels = c("Live Soil , No Oil","Live
 sample_data(SF1) <- samdf
 rm(samdf)
 SF1.ITS <- SF1
+
+#prune empties - oddly there are many, but it doesn't seem to affect the results here, or in beta diversity.  It must be those functions know to ignore lines that are completely empty.
+SF1.ITS <- prune_taxa(taxa_sums(SF1.ITS) >0, SF1.ITS)
+
 rm(SF1)
 
 ```
@@ -215,6 +219,43 @@ alpha.ITS <- p %>%
 alpha.ITS
 
 ```
+## Alternative plot
+
+Based off some insights from S2 MGF
+
+```{r}
+
+#make unique values for diversity estimates
+p1 <- p %>% 
+  select(sampleID, soil, oil, time, hill_order, value) %>% 
+  pivot_wider(names_from = hill_order, values_from = c(value))
+  
+
+alpha.ITS <- p1 %>% 
+  ggplot(aes(x = `Hill Order = 2`,
+             y = `Hill Order = 0`,
+             fill = oil,
+             shape = soil))  +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 2) +
+  theme_bw() +
+  facet_grid(~ time) +
+  expand_limits(x = 0, y = 0) +
+  labs(x = "Hill Order = 2",
+       y = "Hill Order = 0",
+       fill = "Oil",
+       shape = "Soil") +
+  guides(fill = guide_legend(override.aes=list(shape=21, size = 4)),
+                            shape = guide_legend(override.aes=list(size = 4))) +
+  scale_shape_manual(values = c(21,24)) +
+  scale_fill_manual(values = c("white", "black"))
+
+
+alpha.ITS      
+
+```
+```
+
 
 
 ## LM on Diversity - ITS all samples
@@ -366,6 +407,41 @@ alpha.16S
 
 
 ```
+## Alternative plot
+
+Based off some insights from S2 MGF
+
+```{r}
+
+#make unique values for diversity estimates
+p1 <- p %>% 
+  select(sampleID, soil, oil, time, hill_order, value) %>% 
+  pivot_wider(names_from = hill_order, values_from = c(value))
+  
+
+alpha.16S <- p1 %>% 
+  ggplot(aes(x = `Hill Order = 2`,
+             y = `Hill Order = 0`,
+             fill = oil,
+             shape = soil))  +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(size = 2) +
+  theme_bw() +
+  facet_grid(~ time) +
+  expand_limits(x = 0, y = 0) +
+  labs(x = "Hill Order = 2",
+       y = "Hill Order = 0",
+       fill = "Oil",
+       shape = "Soil") +
+  guides(fill = guide_legend(override.aes=list(shape=21, size = 4)),
+                            shape = guide_legend(override.aes=list(size = 4))) +
+  scale_shape_manual(values = c(21,24)) +
+  scale_fill_manual(values = c("white", "black"))
+
+
+alpha.16S      
+
+```
 
 ## LM on 16S
 ```{r}
@@ -490,7 +566,7 @@ leveneTest(y = value ~ soil*oil, data = p.rich)
 ```{r, eval=FALSE}
 
 top <- plot_grid(alpha.ITS + labs(subtitle = "Fungi") + theme(axis.text.x = element_blank(), axis.title.x = element_blank(), legend.position = "none"), 
-          alpha.16S + labs(subtitle = "Bacteria") + theme(legend.position = "none"), 
+          alpha.16S + labs(subtitle = "Prokaryote") + theme(legend.position = "none"), 
           ncol = 1, 
           rel_heights = c(0.75,1),
           labels = "AUTO")
@@ -499,7 +575,101 @@ bottom <- get_legend(alpha.ITS + (theme(legend.position = "bottom")))
 
 plot_grid(top, bottom, ncol = 1, rel_heights = c(1, 0.1))
 
-ggsave(here::here("figs", "manuscript", "alpha_div", "SF1_alpha_div_fig_V1.png"), width = 6, height = 10, units = "in" )
+ggsave(here::here("figs", "manuscript", "alpha_div", "SF1_alpha_div_fig_V1.png"), width = 6, height = 5, units = "in" )
+
+```
+## Richness gained during experiment
+
+Let's see how many unique taxa were gained during the experiment.
+
+```{r}
+
+SF1.16S.pre <- prune_samples(samples = sample_data(SF1.16S)$time=="Pre-Experiment", SF1.16S)
+
+SF1.16S.Live <- prune_samples(samples = sample_data(SF1.16S.pre)$soil=="Live Soil", SF1.16S.pre)
+SF1.16S.Live.NoOil <- prune_taxa(taxa_sums(SF1.16S.Live) > 0, SF1.16S.Live) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Live)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.16S.Live.Oiled <- prune_taxa(taxa_sums(SF1.16S.Live) > 0, SF1.16S.Live) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Live)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.16S.Live.NoOil)[(taxa_names(SF1.16S.Live.NoOil) %in% taxa_names(SF1.16S.Live.Oiled))],
+         taxa_names(SF1.16S.Live.Oiled)[(taxa_names(SF1.16S.Live.Oiled) %in% taxa_names(SF1.16S.Live.NoOil))])) %>% 
+  length()
+         
+#3687 taxa shared by pre samples in oil/no oil  
+
+SF1.16S.Auto <- prune_samples(samples = sample_data(SF1.16S.pre)$soil=="Autoclaved Soil", SF1.16S.pre)
+
+SF1.16S.Auto.NoOil <- prune_taxa(taxa_sums(SF1.16S.Auto) > 0, SF1.16S.Auto) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Auto)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.16S.Auto.Oiled <- prune_taxa(taxa_sums(SF1.16S.Auto) > 0, SF1.16S.Auto) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Auto)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.16S.Auto.NoOil)[(taxa_names(SF1.16S.Auto.NoOil) %in% taxa_names(SF1.16S.Auto.Oiled))],
+         taxa_names(SF1.16S.Auto.Oiled)[(taxa_names(SF1.16S.Auto.Oiled) %in% taxa_names(SF1.16S.Auto.NoOil))])) %>% 
+  length()
+
+#3306 taxa shared by pre samples in oil/no oil 
+
+#Post
+
+SF1.16S.post <- prune_samples(samples = sample_data(SF1.16S)$time=="Post-Experiment", SF1.16S)
+
+SF1.16S.Live.post <- prune_samples(samples = sample_data(SF1.16S.post)$soil=="Live Soil", SF1.16S.post)
+SF1.16S.Live.NoOil.post <- prune_taxa(taxa_sums(SF1.16S.Live.post) > 0, SF1.16S.Live.post) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Live.post)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.16S.Live.Oiled.post <- prune_taxa(taxa_sums(SF1.16S.Live.post) > 0, SF1.16S.Live.post) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Live.post)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.16S.Live.NoOil.post)[(taxa_names(SF1.16S.Live.NoOil.post) %in% taxa_names(SF1.16S.Live.Oiled.post))],
+         taxa_names(SF1.16S.Live.Oiled.post)[(taxa_names(SF1.16S.Live.Oiled.post) %in% taxa_names(SF1.16S.Live.NoOil.post))])) %>% 
+  length()
+         
+#3730 taxa shared by post oil/non-oil  
+
+SF1.16S.Auto.post <- prune_samples(samples = sample_data(SF1.16S.post)$soil=="Autoclaved Soil", SF1.16S.post)
+
+SF1.16S.Auto.NoOil.post <- prune_taxa(taxa_sums(SF1.16S.Auto.post) > 0, SF1.16S.Auto.post) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Auto.post)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.16S.Auto.Oiled.post <- prune_taxa(taxa_sums(SF1.16S.Auto.post) > 0, SF1.16S.Auto.post) %>% 
+  prune_samples(samples = sample_data(SF1.16S.Auto.post)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.16S.Auto.NoOil.post)[(taxa_names(SF1.16S.Auto.NoOil.post) %in% taxa_names(SF1.16S.Auto.Oiled.post))],
+         taxa_names(SF1.16S.Auto.Oiled.post)[(taxa_names(SF1.16S.Auto.Oiled.post) %in% taxa_names(SF1.16S.Auto.NoOil.post))])) %>% 
+  length()
+
+#3482 taxa shared by oil/non-oiled
+
+sum(!(taxa_names(SF1.16S.Live.NoOil.post) %in% taxa_names(SF1.16S.Live.NoOil)))
+sum(!(taxa_names(SF1.16S.Live.NoOil) %in% taxa_names(SF1.16S.Live.NoOil.post)))
+
+sum(!(taxa_names(SF1.16S.Auto.NoOil.post) %in% taxa_names(SF1.16S.Auto.NoOil)))
+sum(!(taxa_names(SF1.16S.Auto.NoOil) %in% taxa_names(SF1.16S.Auto.NoOil.post)))
+
+sum(!(taxa_names(SF1.16S.Live.Oiled.post) %in% taxa_names(SF1.16S.Live.Oiled)))
+sum(!(taxa_names(SF1.16S.Live.Oiled) %in% taxa_names(SF1.16S.Live.Oiled.post)))
+
+sum(!(taxa_names(SF1.16S.Auto.Oiled.post) %in% taxa_names(SF1.16S.Auto.Oiled)))
+sum(!(taxa_names(SF1.16S.Auto.Oiled) %in% taxa_names(SF1.16S.Auto.Oiled.post)))
+
+#Do soil communities share more than oil communities at the end?
+
+#slightly more but not drastically so.
+
+sum(!(taxa_names(SF1.16S.Auto.Oiled.post) %in% taxa_names(SF1.16S.Live.Oiled.post)))
+sum(!(taxa_names(SF1.16S.Live.NoOil.post) %in% taxa_names(SF1.16S.Auto.NoOil.post)))
 
 ```
 

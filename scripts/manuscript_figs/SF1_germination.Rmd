@@ -8,8 +8,6 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 
-#Last updated: Nov 27, 2020
-
 ```
 
 Load Libraries
@@ -21,6 +19,7 @@ library(here)
 library(tidyverse)
 library(ggplot2)
 library(knitr)
+library(germinationmetrics)
 
 ```
 
@@ -28,10 +27,15 @@ Load and clean data
 
 ```{r}
 
-df <- read_excel(here("data", 
+df <- read_excel(here::here("data", 
                       "plant", 
                       "SF1_GC_data.xlsx"),
                  sheet = "germination")
+
+#clean 
+
+df$soil <- revalue(df$soil, replace = c("L" = "Live Soil", "S" = "Autoclaved Soil"))
+df$oil <- revalue(df$oil, replace = c("Y" = "Oiled", "N" = "No Oil Added"))
 
 ```
 
@@ -41,11 +45,11 @@ Percent Germinated
 #Percent germinated at experiment end
 
 df.mean <- df %>%
-  filter(day_number==28) %>%
-  group_by(soil, oil) %>% 
-  summarise(perc_germ = (12-not_germinated) / 12) %>% 
-  group_by(soil, oil) %>%
-  summarise(mean_perc_germ = mean(perc_germ),
+  dplyr::filter(day_number==28) %>%
+  dplyr::group_by(soil, oil) %>% 
+  dplyr::summarise(perc_germ = (12-not_germinated) / 12) %>% 
+  dplyr::group_by(soil, oil) %>%
+  dplyr::summarise(mean_perc_germ = mean(perc_germ),
             sd = sd(perc_germ),
             se = sd(perc_germ)/sqrt(n()))
 
@@ -54,17 +58,64 @@ kable(df.mean)
 df.mean %>%
   ggplot(aes(x = soil,
            y = mean_perc_germ,
-           fill = oil)) +
-  geom_col() +
+           color = oil)) +
+  geom_point(size = 5) +
   geom_errorbar(aes(ymin = mean_perc_germ-2*se,
                     ymax = mean_perc_germ+2*se),
-                width = 0.2) +
-  facet_wrap(~ oil)
+                width = 0.2,
+                size = 0.5) +
+  theme_bw() +
+  theme_bw() +
+  scale_color_manual(values = c("lightgray", "black")) +
+  labs(title = "Percent Seeds Germinated",
+  y = "Mean % Germinated",
+       color = "Oil",
+       caption = "Error bars represent ± 2 SE") +
+  theme(axis.title.x = element_blank()) 
 
+ggsave("~/Dropbox/PhD_and_Academia/PhD/public_defense/images/SF1_seed_germination.png", height = 5, width = 6)
+```
+### Public Defense version
 
+```{r}
+
+#Percent germinated at experiment end
+
+df.mean <- df %>%
+  dplyr::filter(day_number==28) %>%
+  dplyr::group_by(soil, oil) %>% 
+  dplyr::summarise(perc_germ = (12-not_germinated) / 12) %>% 
+  dplyr::group_by(soil, oil) %>%
+  dplyr::summarise(mean_perc_germ = mean(perc_germ),
+            sd = sd(perc_germ),
+            se = sd(perc_germ)/sqrt(n()))
+
+kable(df.mean)
+
+df.mean %>%
+  ggplot(aes(x = soil,
+           y = mean_perc_germ,
+           color = oil)) +
+  geom_point(size = 5,
+             position = position_dodge(width = 0.3)) +
+  geom_errorbar(aes(ymin = mean_perc_germ-2*se,
+                    ymax = mean_perc_germ+2*se),
+                width = 0.2,
+                size = 0.5,
+                position = position_dodge(width = 0.3)) +
+  theme_bw() +
+  theme_bw() +
+  scale_color_manual(values = c("gray", "black")) +
+  labs(title = "Percent Seeds Germinated",
+  y = "Mean % Germinated",
+       color = "Oil",
+       caption = "Error bars represent ± 2 SE") +
+  theme(axis.title.x = element_blank()) 
+
+ggsave("~/Dropbox/PhD_and_Academia/PhD/public_defense/images/SF1_seed_germination.png", height = 5, width = 6)
 ```
 
-## Stats on percent germinated
+## Stats on percent germinated and survivorship
 
 The idea here is to get a percentage of seeds germinated from each pot and then treat those as continuous variables.  I think this is ok as long as the variance is equal.  See [this discussion](https://stats.stackexchange.com/questions/11296/using-anova-on-percentages)
 
@@ -73,13 +124,42 @@ The idea here is to get a percentage of seeds germinated from each pot and then 
 df.perc <- df %>%
   filter(day_number==28) %>%
   group_by(soil, oil) %>% 
-  summarise(perc_germ = (12-not_germinated) / 12) 
+  dplyr::summarise(perc_germ = (12-not_germinated) / 12) 
+
+df.dead <- df %>%
+  filter(day_number==28) %>%
+  group_by(soil, oil) %>% 
+  dplyr::summarise(perc_dead = dead/(12-not_germinated)) 
+
+#Test if removing the ungerminated ones makes a difference
+df.perc.no.zero <- df.perc %>% 
+  filter(perc_germ!=0)
 
 M <- lm(perc_germ ~ soil*oil, data = df.perc)
+M1 <- lm(perc_germ ~ soil*oil, data = df.perc.no.zero)
 
 summary(M)
+car::Anova(M, type= "III")
 hist(resid(M))
 shapiro.test(resid(M))
+
+summary(M1)
+car::Anova(M1, type= "III")
+hist(resid(M1))
+shapiro.test(resid(M1))
+
+#Survivorship
+M2 <- lm(sqrt(perc_dead) ~ soil*oil, data = df.dead)
+
+summary(M2)
+car::Anova(M2, type= "III")
+hist(resid(M2))
+shapiro.test(resid(M2))
+
+#can't be transformed
+
+kruskal.test(x = df.dead$perc_dead, g = df.dead$soil)
+kruskal.test(x = df.dead$perc_dead, g = df.dead$oil)
 
 ```
 
@@ -97,22 +177,71 @@ df %>%
 
 ```
 
-Looks reasonable to me.
+Looks reasonable to me.  But it should be noted that if you filter out the two replicates that had zero germination, then it's not significant anymore (although p = 0.08)
 
-## Germination Rate
+##Germination Time
 
 ```{r}
 
-M <- glm(perc_germ ~ soil*oil, family = quasibinomial, 
-         weights = rep(12, nrow(df.perc)),
-          data = df.perc)
+df$germinated <- 12 - df$not_germinated
+df.split <- split(df, f = df$plantID)
+germ_rate.df <- df %>%
+  select(plantID, soil, oil) %>% 
+  group_by(plantID) %>% 
+  unique.data.frame()
 
-#Adding weights doesn't seem to make a diference in results.
+#Mean
+germ_rate.df$mean_germ_time <- lapply(df.split, function(x) {
+  MeanGermTime(germ.counts = x$germinated, intervals = x$day_number)
+}) %>% 
+  unlist()
 
-summary(M)
-plot(M$residuals, M$fitted.values)
+#Variance
+germ_rate.df$var_germ_time <- lapply(df.split, function(x) {
+  VarGermTime(germ.counts = x$germinated, intervals = x$day_number)
+}) %>% 
+  unlist()
+
+#Rate
+germ_rate.df$mean_germ_rate <- lapply(df.split, function(x) {
+  MeanGermRate(germ.counts = x$germinated, intervals = x$day_number)
+}) %>% 
+  unlist()
+
+#Median germ time = time to reach 50% max germination
+
+#Can't calculate t50 for zero germination, so these must be removed
+
+df.t50 <- df %>% 
+  filter(!(plantID %in% c(29,47)))
+
+df.split.t50 <- split(df.t50, f = df.t50$plantID)
+
+t50 <- lapply(df.split.t50, function(x) {
+  t50(germ.counts = x$germinated, intervals = x$day_number, partial = FALSE, method = "coolbear")
+}) %>%
+  unlist()
+
+#Returned Warning
+#'t50' cannot be computed as more than half the seeds ((N + 1)/2) have germinated at first interval.  
+
+#This was a problem because some of the replicates reach this point, so I added a dummy day for day zero.
+
+#fix variable before adding
+t50.NA <- c(t50[1:28], NA, t50[29:45], NA, t50[46])
+
+germ_rate.df$t50 <- t50.NA
+
+germ_rate.df %>% 
+  group_by(soil, oil) %>% 
+  na.omit() %>% 
+  summarise_each(funs(mean,sd,se=sd(.)/sqrt(n()))) %>% 
+  print.data.frame()
 
 
+summary(lm(mean_germ_time ~ soil*oil, data = germ_rate.df))
+summary(lm(mean_germ_rate ~ soil*oil, data = germ_rate.df))
+summary(lm(t50 ~ soil*oil, data = germ_rate.df))
 ```
 
 Whether soil was autoclaved or not is barely significant. I have a feeling if I remove the two replicates that didn't germinate any seeds, this will disappear.

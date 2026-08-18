@@ -27,6 +27,30 @@ library(compositions)
 library(vegan)
 library(plyr)
 library(partools)
+library(readxl)
+
+
+```
+
+## Set up aesthetic for plotting
+
+```{r}
+
+SF1_aes <- aes(x = Treatment,
+               y = value,
+               shape = soil,
+               fill = oil)
+
+my.scale_aes <- list(geom_point(size = 4),
+                     geom_polygon(alpha = 0.5),
+                     scale_shape_manual(values = c(21,24)),
+                     scale_fill_manual(values = c("lightgray", "black")),
+                     theme_bw(),
+                     guides(fill = guide_legend(override.aes=list(shape=21, size = 4)),
+                            shape = guide_legend(override.aes=list(size = 4))),
+                     labs(shape = "Soil",
+                          fill = "Oil"),
+                     theme(plot.title = element_text(hjust = 0.5)))
 
 
 ```
@@ -56,6 +80,21 @@ df.meta = read.csv(here::here("data",
 
 colnames(df) <- df.meta$sample_ID
 
+#Read in soil chem data
+
+samdf <- as.data.frame(read_excel("../../data/soil_chem/SF1_soil_chem_all_data.xls", 
+                                  sheet = "data_cleaned"))
+
+samdf <- subset(samdf, samdf$time=="post-exp")
+samdf <- samdf %>% 
+  select(`Calcium, ppm`,`Copper, ppm`, `Magnesium, ppm`, `pH (1:1 Water)`, `Phosphorus, ppm`, `Potassium, ppm`, `Sodium, ppm`, `Sulfur, ppm`, `Zinc, ppm`, pct_C, pct_N)
+
+colnames(samdf) <- c("Calcium", "Copper", "Magnesium", "pH", "Phosphorus", "Potassium",  "Sodium", "Sulfur", "Zinc", "Percent.Carbon", "Percent.Nitrogen")
+
+#combine
+df.meta <- cbind(df.meta, samdf)
+
+
 ```
 
 ## CLR Transformation and generate PCA
@@ -63,13 +102,28 @@ colnames(df) <- df.meta$sample_ID
 ```{r}
 
 #Faciliatate PCA by filtering out genes that are smaller than 10 total counts
-#df <- df[rowSums(df)>=10,]
+df <- df[rowSums(df)>=10,]
 
-# clr.df <- clr(df)
+clr.df <- clr(df)
 # pca.orig = prcomp(clr.df, center = FALSE, scale. = FALSE)
 # 
 # PCA.loadings=pca.orig$x
 # PCA.scores = pca.orig$rotation
+
+#How does this change transcript numbers?
+ss <- colSums(df != 0)
+
+ss.df <- df.meta %>% 
+  select(oil,soil)
+
+ss.df$names <- names(ss)
+ss.df$t.sums <- ss
+
+ggplot(ss.df,
+       aes(x = oil,
+           y = t.sums,
+           color = soil)) +
+  geom_boxplot()
 ```
 
 ## Correctly Done on Cypress
@@ -78,9 +132,9 @@ It turns out that the above version, which mimics the method done in Trinity, pr
 
 ```{r}
 
-clr.df <- t(clr(df))
-pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
-saveRDS(object = pca , file = SF1_aitchison_PCA_output.RDS)
+#clr.df <- t(clr(df))
+#pca = prcomp(clr.df, center = FALSE, scale. = FALSE)
+#saveRDS(object = pca , file = SF1_aitchison_PCA_output.RDS)
 
 #RDS Transferred over Cypress into data folder
 
@@ -94,15 +148,8 @@ PCA.scores = pca$x
 
 ```{r}
 
-#reorder treatments
-df.meta$Treatment <- interaction(df.meta$soil, df.meta$oil)
-
-#rename
-
-df.meta$Treatment <- plyr::revalue(df.meta$Treatment, c("L.N"="Live Soil , No Oil", "S.N"="Autoclaved Soil , No Oil" , "L.Y" = "Live Soil , Oiled", "S.Y" = "Autoclaved Soil , Oiled"))
-
-#reorder levels
-df.meta$Treatment <- factor(df.meta$Treatment, levels = c("Live Soil , No Oil", "Live Soil , Oiled" , "Autoclaved Soil , No Oil", "Autoclaved Soil , Oiled"))
+df.meta$soil <- revalue(df.meta$soil, c("L"="Live Soil", "S"="Autoclaved Soil"))
+df.meta$oil <- revalue(df.meta$oil, c("Y"="Oiled", "N"="No Oil"))
 
 ```
 
@@ -115,19 +162,16 @@ pca.sum <- as.data.frame(summary(pca)$importance)
 df.PCA <- cbind(PCA.scores,df.meta)
 
 ggplot(data = df.PCA, 
-                aes(x = PC1, y = PC2, 
-                    fill = Treatment)) +
-  geom_point(size = 6,
-             shape = 21) +
-  geom_polygon(alpha = 0.5) + 
-  scale_fill_manual(values = c("#D55E00", "#56B4E9", "#F0E442","black")) +
-  labs(title = "PCA on Root Transcriptome",
-       x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
-       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)")) +
-  theme_bw() +
-  theme(plot.title = element_text(hjust = 0.5))
+                aes(x = PC1, 
+                    y = PC2,
+                    shape = soil,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
 
-  #ggsave(".png", width = 10, height = 7, units = "in")
+
+ggsave(here::here("figs", "manuscript", "transcriptome", "SF1_transc_PCA.png"), width = 10, height = 7, units = "in")
 
 ```
 
@@ -139,10 +183,187 @@ ggplot(data = df.PCA,
 t.mat <- t(clr.df)
 genes.df <- as.data.frame(t.mat)
 
-mod1 <- adonis(genes.df ~ soil*oil, data = df.meta, method = "euclidean") #took about 1 min at home
+set.seed(1)
+mod1 <- adonis(genes.df ~ soil*oil, 
+               data = df.meta,  
+               permutations = 9999,
+               method = "euclidean") #took about 1 min at home
 
 mod1
+
+
+#permdsip
+
+A <- vegdist(x = genes.df, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
+
+A <- vegdist(x = genes.df, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$oil )
+
+anova(B)
+```
+
+Marginal Adonis
+
+```{r}
+#PERMANOVA on transcriptome----
+t.mat <- t(clr.df)
+genes.df <- as.data.frame(t.mat)
+
+set.seed(1)
+mod1 <- adonis2(genes.df ~ soil + oil + soil*oil, 
+               data = df.meta,  
+               permutations = 9999,
+               method = "euclidean", 
+               by = "margin") #took about 1 min at home
+
+mod1
+
+
+#permdsip
+
+A <- vegdist(x = genes.df, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
+
+A <- vegdist(x = genes.df, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$oil )
+
+anova(B)
 
 ```
 
 
+#What about jaccard? The below code can't be run on my computer
+
+genes.df.PA <- genes.df
+genes.df.PA[genes.df.PA > 0] <- 1
+
+set.seed(1)
+mod1 <- adonis(genes.df.PA ~ soil*oil, 
+               data = df.meta,  
+               permutations = 9999,
+               method = "jaccard") #took about 1 min at home
+
+mod1
+
+
+#permdsip
+
+A <- vegdist(x = genes.df.PA, method = "jaccard")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
+
+A <- vegdist(x = genes.df.PA, method = "jaccard")
+B <- betadisper(d = A, group = df.meta$oil )
+
+anova(B)
+
+```
+What about reducing it to only those transcripts in common?
+```{r}
+
+df1 <- df
+df1[df1==0] <- NA
+
+df1 <- na.omit(df1)
+
+clr.df1 <- clr(df1)
+
+t.mat <- t(clr.df1)
+genes.df1 <- as.data.frame(t.mat)
+
+set.seed(1)
+mod1 <- adonis(genes.df1 ~ soil*oil, 
+               data = df.meta,  
+               permutations = 9999,
+               method = "euclidean") #took about 1 min at home
+
+mod1
+
+
+#permdsip
+
+A <- vegdist(x = genes.df1, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$soil )
+
+anova(B)
+
+
+A <- vegdist(x = genes.df1, method = "euclidean")
+B <- betadisper(d = A, group = df.meta$oil )
+
+anova(B)
+
+#PCA
+
+clr.df1.t <- t(clr(df1))
+
+pca = prcomp(clr.df1.t, center = FALSE, scale. = FALSE)
+PCA.loadings=pca$rotation
+PCA.scores = pca$x
+
+#get summary data
+pca.sum <- as.data.frame(summary(pca)$importance)
+df.PCA <- cbind(PCA.scores,df.meta)
+
+ggplot(data = df.PCA, 
+                aes(x = PC1, 
+                    y = PC2,
+                    shape = soil,
+                    fill = oil)) +
+  my.scale_aes +
+  labs(x = paste("PC1 (", round(pca.sum$PC1[2]*100, digits = 1), "%)"),
+       y = paste("PC2 (", round(pca.sum$PC2[2]*100, digits = 1), "%)"))
+
+```
+
+
+## RDA model with chemistry 
+
+To look at how chemistry explains gene expression.  First CLR transform chemistry.
+
+```{r}
+#Scale chemistry
+
+#Convert %C and N to ppm
+df.meta$Percent.Carbon <- df.meta$Percent.Carbon*10000
+df.meta$Percent.Nitrogen <- df.meta$Percent.Nitrogen*10000
+
+clr.df.meta <- clr(df.meta %>% 
+                     select(Calcium, Copper, Magnesium, pH, Phosphorus, Potassium, Sodium, Sulfur, Zinc, Percent.Carbon, Percent.Nitrogen))
+
+clr.df.meta <- as.data.frame(clr.df.meta)
+clr.df.meta$pH <- df.meta$pH
+clr.df.meta$soil <- df.meta$soil
+clr.df.meta$oil <- df.meta$oil
+```
+
+#### RDA Model
+```{r}
+
+RDA.transc <- rda(genes.df ~ soil + oil + Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA <- rda(genes.df ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA, scope = formula(RDA.transc), direction = "forward", parallel = 4)
+
+```
+
+#### RDA Model - no soil or oil
+```{r}
+
+RDA.transc <- rda(genes.df ~ Calcium + Copper + Magnesium + pH + Phosphorus + Potassium + Sodium + Sulfur + Zinc + Percent.Carbon + Percent.Nitrogen, data = clr.df.meta)
+
+null.RDA <- rda(genes.df ~ 1, data = clr.df.meta)
+
+ordistep(null.RDA, scope = formula(RDA.transc), direction = "forward", parallel = 4)
+
+```
