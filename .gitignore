@@ -15,3 +15,8 @@ notebooks_stats/
 S5_SF1_ITS_seqs_BI/
 SF1_pilot/
 trinotate_test/
+
+# Raw sequence data (104 GB) - archived at NCBI under BioProject PRJNA745438
+SF1_16S/
+SF1_ITS/
+SF1_RNAseq/
