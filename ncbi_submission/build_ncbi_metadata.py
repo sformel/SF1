@@ -464,9 +464,9 @@ def main():
     print(f"\nBioProject {BIOPROJECT} - building NCBI submission metadata\n")
 
     print("BioSample sheets:")
-    write_tsv(OUT / "SF1_BioSample_MIMARKS.survey.soil.6.0.tsv", SOIL_COLS,
+    write_tsv(OUT / "SF1_BioSample_package-MIMARKS.survey.soil.6.0.tsv", SOIL_COLS,
               [soil_row(s) for s in SOIL_SAMPLES])
-    write_tsv(OUT / "SF1_BioSample_Plant.1.0.tsv", PLANT_COLS,
+    write_tsv(OUT / "SF1_BioSample_package-Plant.1.0.tsv", PLANT_COLS,
               [plant_row(s) for s in ROOT_SAMPLES])
 
     print("\nSRA metadata sheets:")

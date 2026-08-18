@@ -34,10 +34,17 @@ the `mesocosm_id` attribute.
 
 **32 BioSamples, 52 SRA runs.**
 
+Each BioSample sheet is named for the NCBI package it must be submitted under. Pick that
+exact package in the portal: Submission Portal -> BioSample -> new submission -> package
+chooser. `MIMARKS.survey.soil.6.0` appears there as "MIMARKS: survey, soil; version 6.0"
+under the MIxS-compliant group; `Plant.1.0` appears as "Plant; version 1.0" under the
+organism-specific group. One package per BioSample submission, so these are two separate
+submissions.
+
 | Sheet | Package | n | Notes |
 |---|---|---|---|
-| `SF1_BioSample_MIMARKS.survey.soil.6.0.tsv` | MIMARKS.survey.soil.6.0 | 20 | `soil metagenome`, txid 410658 |
-| `SF1_BioSample_Plant.1.0.tsv` | Plant.1.0 | 12 | `Sporobolus alterniflorus`, txid 29706 |
+| `SF1_BioSample_package-MIMARKS.survey.soil.6.0.tsv` | MIMARKS.survey.soil.6.0 | 20 | `soil metagenome`, txid 410658 |
+| `SF1_BioSample_package-Plant.1.0.tsv` | Plant.1.0 | 12 | `Sporobolus alterniflorus`, txid 29706 |
 | `SF1_SRA_metadata_16S.tsv` | — | 20 | AMPLICON / METAGENOMIC / PCR, NovaSeq 6000 |
 | `SF1_SRA_metadata_ITS.tsv` | — | 20 | AMPLICON / METAGENOMIC / PCR, MiSeq |
 | `SF1_SRA_metadata_RNAseq.tsv` | — | 12 | RNA-Seq / TRANSCRIPTOMIC / cDNA, HiSeq 4000 |
