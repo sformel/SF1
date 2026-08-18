@@ -322,6 +322,35 @@ DESIGN_RNA = ("Total RNA extracted from 0.2 g frozen root tissue with the Qiagen
               "end repair, A-tailing, adapter ligation, size selection and PCR enrichment. Sequenced on an "
               "Illumina HiSeq 4000, paired-end 150 bp.")
 
+# ----------------------------------------------------------------------------
+# BioSample accessions returned by NCBI
+# ----------------------------------------------------------------------------
+# Paste NCBI's "successfully loaded" report into biosample_accessions.tsv as each
+# BioSample submission completes; the SRA sheets pick the accessions up on rebuild.
+# Rows that have no accession yet are left blank, which is what the portal expects
+# for a BioSample that has not finished processing.
+def load_accessions():
+    path = OUT / "biosample_accessions.tsv"
+    if not path.exists():
+        return {}
+    acc = {}
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            name = (row.get("sample_name") or "").strip()
+            a    = (row.get("accession") or "").strip()
+            msg  = (row.get("message") or "").strip()
+            if not name or not a:
+                continue
+            if "success" not in msg.lower():
+                print(f"  WARNING: {name} not reported as loaded ({msg!r}) - skipping")
+                continue
+            if name in acc and acc[name] != a:
+                raise AssertionError(f"conflicting accessions for {name}: {acc[name]} vs {a}")
+            acc[name] = a
+    return acc
+
+ACCESSIONS = load_accessions()
+
 ASSAYS = {
     "16S": dict(dirpath=ROOT / "SF1_16S/H202SC19080294/raw_data",
                 pattern="{code}_{r}.fq.gz", codekey="code_16s",
@@ -366,7 +395,7 @@ def sra_rows(assay):
             f1 = cfg["pattern"].format(code=code, r=1)
             f2 = cfg["pattern"].format(code=code, r=2)
         rows.append({
-            "biosample_accession": "",          # filled by NCBI after BioSample creation
+            "biosample_accession": ACCESSIONS.get(sn, ""),
             "sample_name": sn,
             "library_ID": f"{sn}_{cfg['suffix']}",
             "title": cfg["title"].format(sn=sn),
