@@ -408,7 +408,10 @@ def sra_rows(assay):
             "design_description": cfg["design"],
             "filetype": "fastq",
             "filename": f1, "filename2": f2, "filename3": "", "filename4": "",
-            "assembly": "unspecified", "fasta_file": "",
+            # assembly names the reference a BAM was aligned against; these are
+            # unaligned fastq, so it does not apply. Left blank rather than filled
+            # with a placeholder token.
+            "assembly": "", "fasta_file": "",
         })
     return rows
 
