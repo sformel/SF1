@@ -10,6 +10,45 @@ python3 build_ncbi_metadata.py          # build sheets + verify files exist
 python3 build_ncbi_metadata.py --md5    # also verify md5 against vendor manifests (~104 GB)
 ```
 
+## Current status — as of 2026-08-18
+
+| Step | State |
+|---|---|
+| Soil BioSamples (20) | **Registered.** SAMN62518331–SAMN62518350 |
+| Root BioSamples (12) | **Registered.** SAMN62518364–SAMN62518375 |
+| All SRA metadata sheets | **Ready.** 52/52 rows carry accessions; headers match `SRA_metadata_acc.xlsx` exactly |
+| 16S reads (40 files, 567 MB) | staged at `ncbi_upload_staging/16S/` |
+| ITS reads (40 files, 466 MB) | staged at `ncbi_upload_staging/ITS/` |
+| RNA-seq reads (24 files, 103 GB) | **uploading** via FileZilla, 2026-08-18 evening |
+| SRA submissions | **Blocked** — see below |
+
+### The open problem
+
+Submitting the 16S SRA failed with *"Cannot find existing BioSamples with provided
+accessions"*, listing all 20 soil accessions. The accessions in the sheet match NCBI's
+error message exactly as sets, so this is **not** a file problem — the sheets are correct.
+
+The cause is NCBI-side indexing lag: at the time of the failure the BioSamples were also
+not yet linked under BioProject PRJNA745438, and BioSample→BioProject linkage and
+BioSample→SRA visibility come from the same indexing pass. The BioSamples had completed
+roughly 28 minutes earlier, which is well within the normal few-hour window.
+
+**Next action:** retry the SRA submissions. If they still fail more than ~24 h after the
+BioSamples were registered, email sra@ncbi.nlm.nih.gov with the BioSample submission ID
+and the accession range — this is a routine fix for them.
+
+**Do not** work around it by switching to the `SRA_metadata.xlsx` template variant that
+leads with `sample_name`. That variant registers BioSamples and SRA together and would
+create 20 duplicate BioSamples instead of linking to the existing ones.
+
+### Then
+
+Three separate SRA submissions, one per assay, each linked to PRJNA745438. Upload folders
+are per-assay under `ncbi_upload_staging/` (hard links, no disk cost; rebuild instructions
+in `FILEZILLA_UPLOAD.md`). After that, the deferred work is a Zenodo archive of the soil
+chemistry — see "Soil chemistry is deliberately NOT here" below for why it was excluded
+and what a Frictionless data package would need to capture.
+
 ## These are experimental samples, not field samples
 
 This is a **growth-chamber experiment**, and the metadata says so in every place a reader
