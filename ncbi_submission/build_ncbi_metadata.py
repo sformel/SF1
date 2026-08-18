@@ -261,8 +261,13 @@ SOIL_COLS = ["sample_name", "sample_title", "bioproject_accession", "organism",
 
 def soil_row(s):
     phase_label = "t=0 baseline soil" if s["phase"] == "baseline" else "harvest root-zone soil"
+    # sample_title need not be unique (only sample_name is enforced), but it is what
+    # displays in the BioSample record header and in search results, so make each one
+    # identify its specific replicate.
+    which = (f"mesocosm {s['bucket']:02d}" if s["phase"] == "harvest"
+             else f"replicate {s['rep']}")
     title = (f"Growth-chamber mesocosm soil, {s['soil']} soil, "
-             f"{'oiled' if s['oil']=='yes' else 'unoiled'}, {phase_label}")
+             f"{'oiled' if s['oil']=='yes' else 'unoiled'}, {phase_label}, {which}")
     row = {
         "sample_name": s["soil_sample_name"],
         "sample_title": title,
