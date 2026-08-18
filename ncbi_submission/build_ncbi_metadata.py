@@ -294,7 +294,14 @@ def plant_row(s):
 # ----------------------------------------------------------------------------
 # Sheet 3-5 - SRA metadata
 # ----------------------------------------------------------------------------
-SRA_COLS = ["biosample_accession", "sample_name", "library_ID", "title",
+# Exactly NCBI's SRA_metadata_acc.xlsx "SRA_data" sheet: 17 columns, in this order.
+# That is the variant to use when the BioSamples are already registered, which they
+# are. The other variant (SRA_metadata.xlsx) leads with sample_name instead and is
+# for submitting BioSamples and SRA together. The two are mutually exclusive - do
+# not carry both columns, which shifts every later column out of alignment with the
+# template. sample_name is still carried internally for the crosswalk, but is
+# projected out of the emitted sheet by write_tsv.
+SRA_COLS = ["biosample_accession", "library_ID", "title",
             "library_strategy", "library_source", "library_selection", "library_layout",
             "platform", "instrument_model", "design_description",
             "filetype", "filename", "filename2", "filename3", "filename4",
