@@ -516,6 +516,24 @@ def verify(assay, rows, do_md5):
           + (f", {nomanifest} absent from manifest" if nomanifest else ""))
     return problems
 
+def write_upload_helpers(all_rows):
+    """Emit an exact file list plus a manual-control upload script.
+
+    An exact list matters: a naive *.fq.gz glob over these directories would also
+    pick up the excluded NC_SF1_01 negative controls, 16S test.fq, the filtered/
+    subdirectory and assorted PDFs. Only the 104 submitted files are listed.
+    """
+    paths = []
+    for assay in ("16S", "ITS", "RNA"):
+        d = ASSAYS[assay]["dirpath"].relative_to(ROOT)
+        for r in all_rows[assay]:
+            paths += [str(d / r["filename"]), str(d / r["filename2"])]
+    assert len(paths) == len(set(paths)) == 104, f"expected 104 unique paths, got {len(paths)}"
+    (OUT / "upload_filelist.txt").write_text("\n".join(paths) + "\n")
+    print(f"  wrote {'upload_filelist.txt':52s} {len(paths):3d} paths")
+    # upload.sh is a maintained static file, not generated - see it for usage.
+
+
 def main():
     do_md5 = "--md5" in sys.argv
     print(f"\nBioProject {BIOPROJECT} - building NCBI submission metadata\n")
@@ -551,6 +569,9 @@ def main():
                            source_dir=str(cfg["dirpath"].relative_to(ROOT))))
     print()
     write_tsv(OUT / "SF1_sample_crosswalk.tsv", cw_cols, cw)
+
+    print("\nUpload helpers:")
+    write_upload_helpers(all_rows)
 
     print("\nFile verification:")
     problems = []
