@@ -1,0 +1,52 @@
+To: sra@ncbi.nlm.nih.gov
+Subject: BioSamples SAMN62518331-SAMN62518350 not yet indexed; SRA submission cannot reference them (PRJNA745438)
+
+Hello,
+
+BioSamples my account registered on 2026-08-18 have not appeared in the BioSample
+database, and as a result the SRA submission wizard will not accept them. It
+rejects all 20 accessions with:
+
+  "Cannot find existing BioSamples with provided accessions: SAMN62518331 ...
+   SAMN62518350"
+
+Details:
+
+  BioProject:            PRJNA745438 (Tulane University, registered 2021-07-11)
+  BioSample submission:  SUB########   <-- FILL IN from Submission Portal
+  Soil BioSamples:       SAMN62518331 - SAMN62518350 (MIMARKS.survey.soil.6.0)
+  Root BioSamples:       SAMN62518364 - SAMN62518375 (Plant.1.0)
+  Registered:            2026-08-18
+  Template used:         SRA_metadata_acc.xlsx (biosample_accession first column)
+
+In the Submission Portal, logged in, all 32 BioSamples show as loaded, associated
+with PRJNA745438, and marked for release. The submission report returned
+"Successfully loaded" for every accession.
+
+However, they are not retrievable from the public database:
+
+  - esummary against db=biosample returns "cannot get document summary" for every
+    one of the 32 UIDs.
+  - esearch by accession returns zero hits.
+  - elink from BioProject 745438 reports 0 linked BioSamples.
+  - dataview.ncbi.nlm.nih.gov/object/SAMN62518334 returns 404 when not logged in.
+
+This does not appear to be specific to my submission. Sampling the surrounding
+accession space, everything from roughly SAMN62489696 upward through at least
+SAMN62518500 is equally unretrievable, while SAMN62489695 and below resolve
+normally -- including samples submitted the same day by other groups (e.g.
+SAMN62489464, published 2026-08-18). That looks like a processing backlog with a
+frontier well below my accession range rather than a problem with my records.
+
+My metadata file is plain ASCII with no BOM and no stray whitespace, and the
+accession strings in it match the ones quoted back in the error exactly.
+
+Could you confirm whether these BioSamples are queued behind that backlog, and
+advise whether I should simply wait or whether anything on my end is needed? I
+have three SRA submissions to make against this BioProject (16S, ITS, RNA-seq;
+52 runs total) and the reads are already uploaded.
+
+Thank you,
+Steve Formel
+Tulane University
+steve@thedatapatch.com
