@@ -243,6 +243,63 @@ p + geom_point(mapping = SF1_aes) +
   geom_text(data=data.frame(x = 0.32,y = -0.295), aes(x, y), label="Pre-Experiment", hjust = 0.5, vjust=0.5, angle = -30) +
   geom_text(data=data.frame(x = 0.35,y = -0.265), aes(x, y), label="Post-Experiment", hjust = 0.5, vjust=0.5, angle = -30)
 ```
+### Make version for public defense
+
+```{r}
+
+#Convert %C and N to ppm
+df$`Percent Carbon` <- df$`Percent Carbon`*10000
+df$`Percent Nitrogen` <- df$`Percent Nitrogen`*10000
+
+clr.df <- clr(df[,c(5:7,9:15)])
+
+clr.df <- as.data.frame(clr.df)
+clr.df$pH <- df$pH
+
+pc <- princomp(x = clr.df)
+
+pc$Loadings # The loadings as compositional vector
+pc$loadings # The loadings in clr-space
+df.pca <- pc$scores
+
+aitchison.pca.plot <- cbind(na.omit(df), df.pca) %>%
+  ggplot(aes(x = Comp.1,
+             y = Comp.2)) +
+  geom_point(mapping = SF1_aes,
+             size = 4) +
+    facet_wrap(~ time) +
+    my.scale_aes
+
+p <- autoplot(pc, 
+         data = df,
+         loadings = TRUE, 
+         loadings.colour = 'black',
+         loadings.label.colour = 'black',
+         loadings.label = TRUE,
+         loadings.label.vjust = -1.5,
+         loadings.label.hjust = -0.05,
+         loadings.label.size = 3)
+  
+p$layers <- p$layers[-1] 
+
+#set aspect ratio for plotting labels
+
+p + geom_point(mapping = SF1_aes,
+               size = 4,
+               alpha = 0.5) +
+  my.scale_aes +
+  geom_abline(intercept = -0.075, slope = -0.6, color="gray", 
+              linetype="dashed", size=0.5) +
+  geom_abline(intercept = 0.1, slope = 1.5, color="gray", 
+              linetype="dashed", size=0.5) +
+  coord_fixed() +
+  geom_text(data=data.frame(x = 0.15,y = 0.36), aes(x, y), label="Oiled", hjust = 0.5, vjust=0.5, angle = 58) +
+  geom_text(data=data.frame(x = 0.19,y = 0.35), aes(x, y), label="Not Oiled", hjust = 0.5, vjust=0.5, angle = 58) +
+  geom_text(data=data.frame(x = 0.32,y = -0.295), aes(x, y), label="Pre-Experiment", hjust = 0.5, vjust=0.5, angle = -30) +
+  geom_text(data=data.frame(x = 0.35,y = -0.265), aes(x, y), label="Post-Experiment", hjust = 0.5, vjust=0.5, angle = -30)
+
+ggsave("SF1_soil_chem_public_defense.png", width = 7, height = 5)
+```
 
 ## PERMANOVA on Aitchinson distance
 
@@ -252,6 +309,13 @@ df.clr <- cbind(df[,c(1:4)], clr.df)
 
 set.seed(1)
 adonis(formula = clr.df ~ soil*oil*time, data = df.clr, permutations = 9999, method = "euclidean")
+adonis(formula = clr.df ~ soil*time*oil, data = df.clr, permutations = 9999, method = "euclidean")
+adonis(formula = clr.df ~ oil*soil*time, data = df.clr, permutations = 9999, method = "euclidean")
+adonis(formula = clr.df ~ oil*time*soil, data = df.clr, permutations = 9999, method = "euclidean")
+adonis(formula = clr.df ~ time*oil*soil, data = df.clr, permutations = 9999, method = "euclidean")
+adonis(formula = clr.df ~ time*soil*oil, data = df.clr, permutations = 9999, method = "euclidean")
+
+adonis2(formula = clr.df ~ soil*oil*time, data = df.clr, permutations = 9999, method = "euclidean", by = "margin")
 
 ```
 

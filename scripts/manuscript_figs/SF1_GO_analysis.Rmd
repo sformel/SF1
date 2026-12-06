@@ -1,0 +1,190 @@
+---
+title: "SF1 GO Analysis"
+author: "Stephen Formel"
+date: "1/24/2021"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+### Load libraries
+
+```{r}
+
+library(readxl)
+library(tidyverse)
+library(data.table)
+library(cowplot)
+
+```
+
+
+### Read in data
+
+```{r}
+
+UP.BP <- read_xlsx("../../data/transcriptome/TOA/toapipelineaa-210124-141818_SF1_aldex_join_upreg/agriGO-REVIGO/SF1_upreg_agriGO-REVIGO.xlsx", sheet = "BP output from REVIGO")
+
+UP.CC <- read_xlsx("../../data/transcriptome/TOA/toapipelineaa-210124-141818_SF1_aldex_join_upreg/agriGO-REVIGO/SF1_upreg_agriGO-REVIGO.xlsx", sheet = "CC output from REVIGO")
+
+#There were no molecular function GO terms for upregulated genes
+
+DN.BP <- read_xlsx("../../data/transcriptome/TOA/toapipelineaa-210124-145237_SF1_aldex_join_downreg/agriGO-REVIGO/SF1_downreg_agriGO-REVIGO.xlsx", sheet = "BP output from REVIGO")
+
+DN.CC <- read_xlsx("../../data/transcriptome/TOA/toapipelineaa-210124-145237_SF1_aldex_join_downreg/agriGO-REVIGO/SF1_downreg_agriGO-REVIGO.xlsx", sheet = "CC output from REVIGO")
+
+DN.MF <- read_xlsx("../../data/transcriptome/TOA/toapipelineaa-210124-145237_SF1_aldex_join_downreg/agriGO-REVIGO/SF1_downreg_agriGO-REVIGO.xlsx", sheet = "MF output from REVIGO")
+
+```
+
+
+### Clean Data
+
+```{r}
+
+UP.BP$namespace <- "Biological Process"
+UP.CC$namespace <- "Cellular Component"
+DN.BP$namespace <- "Biological Process"
+DN.CC$namespace <- "Cellular Component"
+DN.MF$namespace <- "Molecular Function"
+
+UP <- rbindlist(list(UP.BP, UP.CC))
+UP$direction <- "Up-regulated"
+
+DOWN <- rbindlist(list(DN.BP, DN.CC, DN.MF))
+DOWN$direction <- "Down-regulated"
+
+df <- rbindlist(list(UP, DOWN)) %>% 
+  select(term_ID, description, "log10 p-value", namespace, direction)
+
+#remove anything that isn't significant (log10 > -1.301)
+
+df <- df[df$`log10 p-value` < -1.301,]
+
+#Add sign to p value for fill to be a different color
+#df$`log10 p-value`[df$direction=="downregulated"] <- df$`log10 p-value`[df$direction=="downregulated"]
+
+
+#Sort by GO term to compare to RamanaRao2012
+
+df.GOsorted <- df %>% 
+  arrange(term_ID)
+```
+
+#Make GO plot for DEG shared by both soil sets
+
+Make heatmap from [https://bio-protocol.org/bio101/e3429](this tutorial.)
+
+
+```{r}
+
+BP.plot <- ggplot(df %>% 
+         filter(namespace=="Biological Process"), 
+       aes(x = direction,
+           y = fct_reorder(description, .x = `log10 p-value`, .desc = TRUE),
+           fill=`log10 p-value`)) + 
+  geom_tile(color = "black") +
+  theme_minimal()+
+  theme(axis.text = element_text(size=10, colour="black"),
+        axis.text.x = element_text(hjust = 0.5),
+        panel.grid.major = element_blank(),
+        axis.title.x=element_blank(),
+        plot.background = element_rect(fill="white",colour="white")) +
+  scale_fill_gradient(low = "black", high = "lightgray") +
+  labs(y = "Biological Process")
+
+BP.plot
+
+CC.plot <- ggplot(df %>% 
+         filter(namespace=="Cellular Component"), 
+       aes(x = direction,
+           y = fct_reorder(description, .x = `log10 p-value`, .desc = TRUE),
+           fill=`log10 p-value`)) + 
+  geom_tile(color = "black") +
+  theme_minimal()+
+  theme(axis.text = element_text(size=10, colour="black"),
+        axis.text.x = element_text(hjust = 0.5),
+        panel.grid.major = element_blank(),
+        axis.title.x=element_blank(),
+        plot.background = element_rect(fill="white",colour="white")) +
+  scale_fill_gradient(low = "black", high = "lightgray") +
+  labs(y = "Cellular Component")
+
+CC.plot
+
+MF.plot <- ggplot(df %>% 
+         filter(namespace=="Molecular Function"), 
+       aes(x = direction,
+           y = fct_reorder(description, .x = `log10 p-value`, .desc = TRUE),
+           fill=`log10 p-value`)) + 
+  geom_tile(color = "black") +
+  theme_minimal()+
+  theme(axis.text = element_text(size=10, colour="black"),
+        axis.text.x = element_text(hjust = 0.5),
+        panel.grid.major = element_blank(),
+        axis.title.x=element_blank(),
+        plot.background = element_rect(fill="white",colour="white")) +
+  scale_fill_gradient(low = "black", high = "lightgray") +
+  labs(y = "Molecular Function")
+
+MF.plot
+
+#revalue namespace
+df$namespace <- plyr::revalue(df$namespace, replace = c("Biological Process" = "BP", 
+                                                        "Cellular Component" = "CC",
+                                                        "Molecular Function" = "MF"))
+  
+all.plot <- ggplot(df, 
+       aes(x = direction,
+           y = fct_reorder(description, .x = `log10 p-value`, .desc = TRUE),
+           fill=`log10 p-value`)) + 
+  geom_tile(color = "black") +
+  theme_bw()+
+  theme(axis.text = element_text(size=10, colour="black"),
+        axis.text.x = element_text(hjust = 0.5),
+        panel.grid.major = element_blank(),
+        axis.title.x=element_blank(),
+        plot.background = element_rect(fill="white",colour="white")) +
+  scale_fill_gradient(low = "black", high = "lightgray") +
+  facet_grid(vars(namespace),
+             scales = "free_y",
+             space = "free") +
+  labs(y = "GO Term")
+
+all.plot
+
+ggsave("../manuscript_figs/SF1_GO_enrichment.png", width = 8, height = 6, units = "in")
+```
+
+
+#### get dimensions
+``` {r}
+df %>% 
+  filter(namespace=="Biological Process" & direction=="Up-regulated") %>%
+  dim()
+
+df %>% 
+  filter(namespace=="Cellular Component" & direction=="Up-regulated") %>%
+  dim()
+
+df %>% 
+  filter(namespace=="Molecular Function" & direction=="Up-regulated") %>%
+  dim()
+
+df %>% 
+  filter(namespace=="Biological Process" & direction=="Down-regulated") %>%
+  dim()
+
+df %>% 
+  filter(namespace=="Cellular Component" & direction=="Down-regulated") %>%
+  dim()
+
+df %>% 
+  filter(namespace=="Molecular Function" & direction=="Down-regulated") %>%
+  dim()
+
+
+```
+

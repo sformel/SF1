@@ -1,0 +1,938 @@
+---
+title: "SF1_aldex"
+author: "Stephen Formel"
+date: "12/14/2020"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Exploration of differential 16S ASV in the soil.  Following [ALDEx2 tutorial](https://www.bioconductor.org/packages/release/bioc/vignettes/ALDEx2/inst/doc/ALDEx2_vignette.pdf)
+
+```{r load libraries, message = FALSE}
+library(here)
+library(ALDEx2)
+library(tidyverse)
+library(readxl)
+library(phyloseq)
+library(stringr)
+library(compositions)
+library(plyr)
+library(DESeq2)
+library(data.table)
+```
+
+
+Import 16S phyloseq object and clean
+```{r}
+
+#make phyloseq object-----
+
+
+#read in data
+seqtab.nochim <- readRDS(here::here("data","metagenome","16S","dada2","16S_soil_otu.rds"))
+samdf <- readRDS(here::here("data","metagenome","16S","dada2","16S_soil_env.rds"))
+taxa <- readRDS(here::here("data","metagenome","16S","dada2","16S_soil_taxa.rds"))
+
+SF1 <- phyloseq(otu_table(seqtab.nochim, taxa_are_rows=FALSE), 
+               sample_data(samdf), 
+               tax_table(taxa))
+
+#add sampleID to match ITS
+sample_data(SF1)$sampleID <- paste0("SF1_", rownames(sample_data(SF1)))
+sample_data(SF1)$sampleID <- str_replace_all(sample_data(SF1)$sampleID,
+                                             "LN",
+                                             "SLN")
+sample_data(SF1)$sampleID <- str_replace_all(sample_data(SF1)$sampleID,
+                                             "LY",
+                                             "SLY")
+sample_data(SF1)$sampleID <- str_replace_all(sample_data(SF1)$sampleID,
+                                             "SN",
+                                             "SSN")
+sample_data(SF1)$sampleID <- str_replace_all(sample_data(SF1)$sampleID,
+                                             "SY",
+                                             "SSY")
+
+#Replace sample data-----
+
+
+samdf <- as.data.frame(read_excel(here::here("data","soil_chem", "SF1_soil_chem_all_data.xls"), 
+                                  sheet = "data_cleaned"))
+
+#reorder to match
+samdf <- samdf[match(sample_data(SF1)$sampleID, samdf$sampleID),]
+
+#do any sampleID not match?
+any(sample_data(SF1)$sampleID!=samdf$sampleID)
+
+#replace rownames on both
+rownames(samdf) <- samdf$sampleID
+sample_names(SF1) <- sample_data(SF1)$sampleID
+
+#double check that rownames matches sampleID
+any(rownames(samdf)!=samdf$sampleID)
+
+#cleaning and fixing----
+
+#reorder factors
+samdf$time <- factor(samdf$time, levels = c("pre-exp","post-exp"))
+
+#rename factors  
+
+samdf$soil <- revalue(samdf$soil, c("L"="Live Soil", "S"="Autoclaved Soil"))
+samdf$oil <- revalue(samdf$oil, c("Y"="Oiled", "N"="No Oil"))
+samdf$time <- revalue(samdf$time, c("pre-exp"="Pre-Experiment", "post-exp"="Post-Experiment"))
+
+#rename chem titles
+colnames(samdf) <- c("sampleID", "soil", "oil", "time", "Calcium", "Copper", "Magnesium", "pH", "Phosphorus", "Potassium",  "Sodium", "Sulfur", "Zinc", "Percent Carbon", "Percent Nitrogen")
+
+samdf$Treatment <- interaction(samdf$soil, samdf$oil, sep = " , ")
+samdf$Treatment <- factor(samdf$Treatment, levels = c("Live Soil , No Oil","Live Soil , Oiled", "Autoclaved Soil , No Oil", "Autoclaved Soil , Oiled"))
+
+#put new data into pseq object
+sample_data(SF1) <- samdf
+
+
+#clean up taxa names to something readable instead of sequence
+taxa_names(SF1) <- paste0("Seq", seq(ntaxa(SF1)))
+
+rm(samdf)
+rm(seqtab.nochim)
+rm(taxa)
+```
+
+```{r}
+
+#load in 16S counts
+
+SF1 <- prune_samples(samples = sample_data(SF1)$time=="Post-Experiment", SF1)
+df <- otu_table(SF1) %>% 
+  as.data.frame()
+
+#Subset for DESeq2
+SF1.Oil <- prune_samples(samples = sample_data(SF1)$oil=="Oiled", SF1)
+SF1.Oil.Live <- prune_taxa(taxa_sums(SF1.Oil) > 0, SF1.Oil) %>% 
+  prune_samples(samples = sample_data(SF1.Oil)$soil=="Live Soil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.Oil.Auto <- prune_taxa(taxa_sums(SF1.Oil) > 0, SF1.Oil) %>% 
+  prune_samples(samples = sample_data(SF1.Oil)$soil=="Autoclaved Soil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+SF1.NotOil <- prune_samples(samples = sample_data(SF1)$oil=="No Oil", SF1)
+
+SF1.NotOil.Live <- prune_taxa(taxa_sums(SF1.NotOil) > 0, SF1.NotOil) %>% 
+  prune_samples(samples = sample_data(SF1.Oil)$soil=="Live Soil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+SF1.NotOil.Auto <- prune_taxa(taxa_sums(SF1.NotOil) > 0, SF1.NotOil) %>% 
+  prune_samples(samples = sample_data(SF1.Oil)$soil=="Autoclaved Soil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+
+#round to make integers
+
+df <- round(df, digits = 0)
+
+```
+
+# 16S
+
+## Run Aldex
+
+```{r}
+
+df.t <- t(df)
+df.oil <- df.t[,c(4:6,10:12)]
+df.notoil <- df.t[,c(1:3, 7:9)]
+
+#conditions
+conds <- c(rep("Live", 3), rep("Autoclaved", 3))
+
+
+```
+
+
+#### Oiled Soil 
+
+```{r}
+
+
+x <- aldex.clr(df.oil, conds, mc.samples=1000, denom="all", verbose=F, useMC = FALSE)
+x2 <- aldex.effect(x, useMC = FALSE)
+
+#make variable to compare with DESeq2
+aldex.results.oil <- x2[abs(x2$effect) > 2,]
+aldex.results.oil <- cbind(aldex.results.oil, 
+                            as(tax_table(SF1.Oil)[rownames(aldex.results.oil), ],
+                               "matrix"))
+
+aldex.results.oil$seqID <- rownames(aldex.results.oil)
+
+ggplot(data = x2,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0) 
+
+#ggsave("../../test_for_aldex_issue/16S.live1.png")
+```
+
+#plot Aldex results with taxonomy
+
+```{r}
+
+ggplot(aldex.results.oil, 
+       aes(x=Family, 
+           y=effect, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+
+#### Autoclaved Soil 
+
+```{r}
+
+
+x <- aldex.clr(df.notoil, conds, mc.samples=1000, denom="all", verbose=F, useMC = FALSE)
+x2 <- aldex.effect(x, useMC = FALSE)
+
+#make variable to compare with DESeq2
+aldex.results.notoil <- x2[abs(x2$effect) > 2,]
+aldex.results.notoil <- cbind(aldex.results.notoil, 
+                            as(tax_table(SF1.NotOil)[rownames(aldex.results.notoil), ],
+                               "matrix"))
+aldex.results.notoil$seqID <- rownames(aldex.results.notoil)
+
+ggplot(data = x2,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0) 
+
+#ggsave("../../test_for_aldex_issue/16S.auto1.png")
+```
+
+#plot Aldex results with taxonomy
+
+```{r}
+
+ggplot(aldex.results.notoil, 
+       aes(x=Family, 
+           y=effect, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+
+```{r}
+
+#What taxa were DA in each soil type?
+aldex.results.oil %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+aldex.results.notoil %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+#Shared
+aldex.auto.results <- inner_join(x = aldex.results.oil, 
+                                y = aldex.results.notoil, 
+                                by = "seqID")
+
+
+dim(aldex.auto.results)
+dim(aldex.results.oil)
+dim(aldex.results.notoil)
+
+#Shared Phyla
+pos.O1 <- aldex.results.oil %>% 
+  filter(effect > 0)
+
+neg.O1 <- aldex.results.oil %>% 
+  filter(effect < 0)
+
+pos.NO1 <- aldex.results.notoil %>%
+  filter(effect > 0)
+
+neg.NO1 <- aldex.results.notoil %>%
+  filter(effect < 0)
+
+#shared classifications  
+pos.O1 %>% 
+  filter(Class %in% pos.NO1$Class) %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+pos.NO1 %>% 
+  filter(Class %in% pos.O1$Class) %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+pos.O1 %>% 
+  filter(Class %in% neg.NO1$Class) %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+pos.NO1 %>% 
+  filter(Class %in% neg.O1$Class) %>% 
+  dplyr::select(effect, Phylum, Class, Genus) %>% 
+  arrange(dplyr::desc(effect))
+
+#What classifications are in positive effect of both soils but not negative effect of either soil?
+
+pos.L1 %>% 
+  filter(Phylum %in% pos.A1$Phylum & 
+           !(Phylum %in% c(neg.A1$Phylum,neg.L1$Phylum))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.A1 %>% 
+  filter(Phylum %in% pos.L1$Phylum & 
+           !(Phylum %in% c(neg.A1$Phylum,neg.L1$Phylum))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.L1 %>% 
+  filter(Class %in% pos.A1$Class & 
+           !(Class %in% c(neg.A1$Class,neg.L1$Class))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.A1 %>% 
+  filter(Class %in% pos.L1$Class & 
+           !(Class %in% c(neg.A1$Class,neg.L1$Class))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.L1 %>% 
+  filter(Order %in% pos.A1$Order & 
+           !(Order %in% c(neg.A1$Order,neg.L1$Order))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.A1 %>% 
+  filter(Order %in% pos.L1$Order & 
+           !(Order %in% c(neg.A1$Order,neg.L1$Order))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.L1 %>% 
+  filter(Family %in% pos.A1$Family & 
+           !(Family %in% c(neg.A1$Family,neg.L1$Family))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+pos.L1 %>% 
+  filter(Class %in% pos.A1$Class & 
+           !(Class %in% c(neg.A1$Class,neg.L1$Class))) %>% 
+  dplyr::select(effect, Phylum, Class, Order, Family, Genus)
+
+```
+
+See Aldex2 manual section 6.3 for an explanation of effect size as relevant statistic
+
+# ITS
+
+Import ITS phyloseq object and clean
+
+```{r}
+
+#make phyloseq object
+
+
+#read in data
+SF1 <- readRDS("../../S5_SF1_ITS_seqs_BI/SF1_ITS_ps.rds")
+
+#Replace sample data-----
+
+samdf <- as.data.frame(read_excel("../../data/soil_chem/SF1_soil_chem_all_data.xls", 
+                                  sheet = "data_cleaned"))
+
+#reorder to match
+samdf <- samdf[match(sample_data(SF1)$sampleID, samdf$sampleID),]
+
+#do any sampleID not match?
+any(sample_data(SF1)$sampleID!=samdf$sampleID)
+
+#replace rownames on both
+rownames(samdf) <- samdf$sampleID
+sample_names(SF1) <- sample_data(SF1)$sampleID
+
+#double check that rownames matches sampleID
+any(rownames(samdf)!=samdf$sampleID)
+
+#cleaning and fixing
+
+#reorder factors
+samdf$time <- factor(samdf$time, levels = c("pre-exp","post-exp"))
+
+#rename factors  
+library(plyr)
+
+samdf$soil <- revalue(samdf$soil, c("L"="Live Soil", "S"="Autoclaved Soil"))
+samdf$oil <- revalue(samdf$oil, c("Y"="Oiled", "N"="No Oil"))
+samdf$time <- revalue(samdf$time, c("pre-exp"="Pre-Experiment", "post-exp"="Post-Experiment"))
+
+#rename chem titles
+colnames(samdf) <- c("sampleID", "soil", "oil", "time", "Calcium", "Copper", "Magnesium", "pH", "Phosphorus", "Potassium",  "Sodium", "Sulfur", "Zinc", "Percent Carbon", "Percent Nitrogen")
+
+samdf$Treatment <- interaction(samdf$soil, samdf$oil, sep = " , ")
+samdf$Treatment <- factor(samdf$Treatment, levels = c("Live Soil , No Oil","Live Soil , Oiled", "Autoclaved Soil , No Oil", "Autoclaved Soil , Oiled"))
+
+#put new data into pseq object
+sample_data(SF1) <- samdf
+
+#Doesn't make a difference in results, despite there being many empty taxa (and I don't know why that is)
+#SF1 <- prune_taxa(taxa_sums(SF1) > 0, SF1)
+
+```
+
+```{r}
+
+#load in ITS counts
+
+SF1 <- prune_samples(samples = sample_data(SF1)$time=="Post-Experiment", SF1)
+df <- otu_table(SF1) %>% 
+  as.data.frame()
+
+#Subset for DESeq2
+SF1.Live <- prune_samples(samples = sample_data(SF1)$soil=="Live Soil", SF1)
+SF1.Live.NoOil <- prune_taxa(taxa_sums(SF1.Live) > 0, SF1.Live) %>% 
+  prune_samples(samples = sample_data(SF1.Live)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.Live.Oiled <- prune_taxa(taxa_sums(SF1.Live) > 0, SF1.Live) %>% 
+  prune_samples(samples = sample_data(SF1.Live)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.Live.NoOil)[(taxa_names(SF1.Live.NoOil) %in% taxa_names(SF1.Live.Oiled))],
+         taxa_names(SF1.Live.Oiled)[(taxa_names(SF1.Live.Oiled) %in% taxa_names(SF1.Live.NoOil))])) %>% 
+  length()
+         
+  
+
+SF1.Auto <- prune_samples(samples = sample_data(SF1)$soil=="Autoclaved Soil", SF1)
+
+SF1.Auto.NoOil <- prune_taxa(taxa_sums(SF1.Auto) > 0, SF1.Auto) %>% 
+  prune_samples(samples = sample_data(SF1.Auto)$oil=="No Oil", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+  
+SF1.Auto.Oiled <- prune_taxa(taxa_sums(SF1.Auto) > 0, SF1.Auto) %>% 
+  prune_samples(samples = sample_data(SF1.Auto)$oil=="Oiled", .) %>% 
+  prune_taxa(taxa_sums(.) > 0, .)
+
+unique(c(taxa_names(SF1.Auto.NoOil)[(taxa_names(SF1.Auto.NoOil) %in% taxa_names(SF1.Auto.Oiled))],
+         taxa_names(SF1.Auto.Oiled)[(taxa_names(SF1.Auto.Oiled) %in% taxa_names(SF1.Auto.NoOil))])) %>% 
+  length()
+
+#round to make integers
+df <- round(df, digits = 0)
+
+```
+
+
+# ITS
+
+## Run Aldex
+
+```{r}
+
+df.t <- t(df)
+df.Live <- df.t[,c(1:6)]
+df.Auto <- df.t[,c(7:12)]
+
+#conditions
+conds <- c(rep("No Oil", 3), rep("Oil Added", 3))
+
+
+```
+
+
+#### Live Soil 
+
+```{r}
+
+
+x <- aldex.clr(df.Live, conds, mc.samples=1000, denom="all", verbose=F, useMC = FALSE)
+x2 <- aldex.effect(x, useMC = FALSE)
+
+#make variable to compare with DESeq2
+aldex.results.live <- x2[abs(x2$effect) > 2,]
+aldex.results.live <- cbind(aldex.results.live, 
+                            as(tax_table(SF1.Live)[rownames(aldex.results.live), ],
+                               "matrix"))
+aldex.results.live$seqID <- rownames(aldex.results.live)
+
+ggplot(data = x2,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0) 
+
+ggsave("../../test_for_aldex_issue/ITS.live1.png")
+```
+
+#plot Aldex results with taxonomy
+
+```{r}
+
+ggplot(aldex.results.live, 
+       aes(x=Family, 
+           y=effect, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+## DESeq2 with pyhloseq
+https://joey711.github.io/phyloseq-extensions/DESeq2.html
+
+```{r}
+
+diagdds = phyloseq_to_deseq2(SF1.Live, ~ oil)
+
+#set levels explicitly
+diagdds$oil <- factor(diagdds$oil, levels = c("No Oil", "Oiled"))
+diagdds = DESeq(diagdds, test="Wald", fitType="parametric",)
+
+res = results(diagdds, cooksCutoff = FALSE)
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab = cbind(as(sigtab, "data.frame"), as(tax_table(SF1.Live)[rownames(sigtab), ], "matrix"))
+sigtab$seqID <- rownames(sigtab)
+
+#save for join below
+DS2.live <- sigtab
+head(sigtab)
+
+any(aldex.results.live$seqID %in% sigtab$seqID)
+
+```
+## Plot of DESeq2
+
+```{r}
+
+# Phylum order
+x = tapply(sigtab$log2FoldChange, sigtab$Phylum, function(x) max(x))
+x = sort(x, TRUE)
+sigtab$Phylum = factor(as.character(sigtab$Phylum), levels=names(x))
+# Family order
+x = tapply(sigtab$log2FoldChange, sigtab$Family, function(x) max(x))
+x = sort(x, TRUE)
+sigtab$Family = factor(as.character(sigtab$Family), levels=names(x))
+ggplot(sigtab, 
+       aes(x=Family, 
+           y=log2FoldChange, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+#### Autoclaved Soil 
+
+```{r}
+
+
+x <- aldex.clr(df.Auto, conds, mc.samples=1000, denom="all", verbose=F, useMC = FALSE)
+x2 <- aldex.effect(x, useMC = FALSE)
+
+#make variable to compare with DESeq2
+aldex.results.auto <- x2[abs(x2$effect) > 2,]
+aldex.results.auto <- cbind(aldex.results.auto, 
+                            as(tax_table(SF1.Auto)[rownames(aldex.results.auto), ],
+                               "matrix"))
+aldex.results.auto$seqID <- rownames(aldex.results.auto)
+
+ggplot(data = x2,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0) 
+
+ggsave("../../test_for_aldex_issue/ITS.auto1.png")
+```
+
+#plot Aldex results with taxonomy
+
+```{r}
+
+ggplot(aldex.results.auto, 
+       aes(x=Family, 
+           y=effect, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+## DESeq2 with pyhloseq
+https://joey711.github.io/phyloseq-extensions/DESeq2.html
+
+```{r}
+
+diagdds = phyloseq_to_deseq2(SF1.Auto, ~ oil)
+
+#set levels explicitly
+diagdds$oil <- factor(diagdds$oil, levels = c("No Oil", "Oiled"))
+diagdds = DESeq(diagdds, test="Wald", fitType="parametric",)
+
+res = results(diagdds, cooksCutoff = FALSE)
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab = cbind(as(sigtab, "data.frame"), as(tax_table(SF1.Auto)[rownames(sigtab), ], "matrix"))
+sigtab$seqID <- rownames(sigtab)
+
+#save for join below
+DS2.auto <- sigtab
+head(sigtab)
+
+any(aldex.results.auto$seqID %in% sigtab$seqID)
+```
+## Plot of DESeq2
+
+```{r}
+
+# Phylum order
+x = tapply(sigtab$log2FoldChange, sigtab$Phylum, function(x) max(x))
+x = sort(x, TRUE)
+sigtab$Phylum = factor(as.character(sigtab$Phylum), levels=names(x))
+# Family order
+x = tapply(sigtab$log2FoldChange, sigtab$Family, function(x) max(x))
+x = sort(x, TRUE)
+sigtab$Family = factor(as.character(sigtab$Family), levels=names(x))
+ggplot(sigtab, 
+       aes(x=Family, 
+           y=log2FoldChange, 
+           color=Phylum)) + 
+  geom_point(shape = 21,
+             size=6) + 
+  theme(axis.text.x = element_text(angle = -90, hjust = 0, vjust=0.5))
+
+```
+
+```{r}
+
+aldex.oil.results <- inner_join(x = aldex.results.live, 
+                                y = aldex.results.auto, 
+                                by = "seqID")
+
+dim(aldex.oil.results)
+dim(aldex.results.live)
+dim(aldex.results.auto)
+
+DS2.oil.results <- inner_join(x = DS2.live,
+                              y = DS2.auto,
+                              by = "seqID")
+
+dim(DS2.oil.results)
+
+```
+
+See Aldex2 manual section 6.3 for an explanation of effect size as relevant statistic
+
+
+# Transcriptome
+
+So many features and 1000 mc.samples was too much for my computer.  I needed to do this on Cypress.  I installed aldex on cypress through bioconda.  But it had issues installing one package.  I fixed those by opening R in the aldex conda environment and then performing the normal bioconductor installation of the package (GenomeInfoDbData).
+
+### Script that was run on Cypress
+
+## This Needs updating, it was run quickly, but the rds files read in belwo correspond to the scripts
+
+This is an example of the script I ran on Cypress. For the effect of oil in the Live soil and the autoclaved soil, separately.  Greg Gloor (author of Aldex) advised me to do multiple runs and average them since Cypress could handle the entire gene set at 1000 MC samples.
+
+```{r, eval= FALSE}
+
+library(here)
+library(ALDEx2)
+
+#load in Salmon Isoform counts
+
+df <- read.table(here::here("data","transcriptome","SF1_Trinity_24Mar2019_output","salmon_output", "salmon.isoform.counts.matrix"),
+                 header=T, 
+                 com='',
+                 row.names=1,
+                 check.names=F,
+                 sep='\t')
+
+#round to make integers
+
+df <- round(df, digits = 0)
+
+#df.noOil <- df[,c(1:3, 7:9)]
+#df.Oil <- df[,c(4:6, 10:12)]
+
+rm(df)
+gc()
+
+#for testing
+#df.Live <- df.Live[c(1:500000),]
+#df.Auto <- df.Auto[c(1:500000),]
+
+#load in Experimental Conditions
+
+#conds <- names(df) %>% 
+#  colsplit(pattern = "_" ,
+#           names = c("rm", "Soil", "rm2", "Oil", "Rep")) %>% 
+#  select(-rm, -rm2)
+
+#conditions
+conds <- c(rep("Live", 3), rep("Auto", 3))
+
+#clr.mat <- aldex.clr(df.Live, conds, mc.samples=500, denom="all", verbose=T, useMC = FALSE)
+#SF1_aldex_oil_MC500_run1.Live <- aldex.effect(clr.mat, useMC = FALSE)
+
+#saveRDS(object = SF1_aldex_oil_MC500_run1.Live, file = "SF1_aldex_oil_MC500_run1.Live.rds")
+
+#rm(SF1_aldex_oil_MC500_run1.Live)
+#rm(clr.mat)
+#gc()
+
+clr.mat <- aldex.clr(df.Auto, conds, mc.samples=500, denom="all", verbose=T, useMC = FALSE)
+SF1_aldex_oil_MC500_run1.Autoclave <- aldex.effect(clr.mat, useMC = FALSE)
+
+saveRDS(object = SF1_aldex_oil_MC500_run1.Autoclave, file = "SF1_aldex_oil_MC500_run1.Autoclave.rds")
+
+
+```
+
+Average results for Oiled Soil.
+
+``` {r}
+
+#Oiled Soil
+df.oil.1 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run1.Oil.rds"))
+
+df.oil.2 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run2.Oil.rds"))
+
+df.oil.3 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run3.Oil.rds"))
+
+#Average values
+df.oil.mean <- (df.oil.1 + df.oil.2 + df.oil.3)/3
+
+rm(df.oil.1)
+rm(df.oil.2)
+rm(df.oil.3)
+
+#make variable to compare with DESeq2
+aldex.results.oil <- df.oil.mean[abs(df.oil.mean$effect) > 2,]
+aldex.results.oil$seqID <- rownames(aldex.results.oil)
+
+```
+
+Average results for Not Oiled Soil
+
+``` {r}
+#Oiled Soil
+df.NOToil.1 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run1.noOil.rds"))
+
+df.NOToil.2 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run2.noOil.rds"))
+
+df.NOToil.3 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_soil_MC500_run3.noOil.rds"))
+
+#Average values
+df.NOToil.mean <- (df.NOToil.1 + df.NOToil.2 + df.NOToil.3)/3
+
+rm(df.NOToil.1)
+rm(df.NOToil.2)
+rm(df.NOToil.3)
+
+#make variable to compare with DESeq2
+aldex.results.NOToil <- df.NOToil.mean[abs(df.NOToil.mean$effect) > 2,]
+aldex.results.NOToil$seqID <- rownames(aldex.results.NOToil)
+
+```
+
+#Join for intersection
+
+```{r}
+
+df.auto.aldex.results <- inner_join(x = aldex.results.NOToil, 
+                                   y = aldex.results.oil, 
+                                   by = "seqID")
+
+dim(aldex.results.oil)
+dim(aldex.results.NOToil)
+dim(df.auto.aldex.results)
+
+#How many transcripts 9non-zero) were in each group of samples?
+#live, no oil
+dim(df[rowSums(df[,1:3])>0, ])
+
+#live, oil added
+dim(df[rowSums(df[,4:6])>0, ])
+
+#autoclaved, no oil
+dim(df[rowSums(df[,7:9])>0, ])
+
+#autoclaved, oil added
+dim(df[rowSums(df[,10:12])>0, ])
+```
+
+#### Plot on autoclaved soil
+
+``` {r}
+
+ggplot(data = df.auto.mean,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0)  
+
+ggsave("../../test_for_aldex_issue/auto1.png")
+
+```
+
+#### Plot on Live Soil
+
+```{r}
+ggplot(data = df.live.mean,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0)  
+
+ggsave("../../test_for_aldex_issue/live1.png")
+```
+
+
+## Import DESeq2 Results from Trinity
+
+```{r}
+
+filenames <- list.files(path = here::here("data", "transcriptome", "SF1_Trinity_24Mar2019_output","DEseq_output"),
+                        full.names = TRUE, 
+                        pattern = "*results$")
+
+DE_genes <- do.call("rbind", lapply(filenames, fread, data.table = FALSE))
+
+#Group by main effects of treatments
+
+DE_genes.Live <- DE_genes %>%
+  filter(sampleA=="soil_L_oil_N" & sampleB=="soil_L_oil_Y" & padj<0.05)
+
+DE_genes.Sterile <- DE_genes %>%
+  filter(sampleA=="soil_S_oil_N" & sampleB=="soil_S_oil_Y" & padj<0.05)
+
+Oil_genes <- intersect(DE_genes.Live$gene_name, DE_genes.Sterile$gene_name)
+
+dim(Oil_genes)
+
+#Filter for significance
+res <- DE_genes.Live
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab$seqID <- sigtab$V1
+
+#save for join below
+DS2.genes.live <- sigtab
+head(sigtab)
+
+res <- DE_genes.Sterile
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab$seqID <- sigtab$V1
+
+#save for join below
+DS2.genes.auto <- sigtab
+head(sigtab)
+
+DS2.oil.results <- inner_join(x = DS2.genes.auto,
+           y = DS2.genes.live, 
+           by = "seqID")
+
+dim(DS2.oil.results)
+```
+
+## What genes are in common between aldex and DS2?
+
+```{r}
+
+any(DS2.oil.results$seqID %in% df.oil.aldex.results$seqID)
+any(df.oil.aldex.results$seqID %in% DS2.oil.results$seqID)
+
+```
+
+## Make transcript list for filtering Trinity.fasta
+
+This filtered assembly will speed up annotation by only annotating DE genes.
+
+```{r}
+
+aldex.oil.results <- rbind(aldex.results.auto, aldex.results.live)
+DS2.oil.results <- rbind(DS2.genes.live, DS2.genes.auto)
+
+
+#Make list of genes that were upregulated in bothgroups of soil
+joint.aldex <- df.oil.aldex.results %>% 
+  select(seqID, effect.x, effect.y)
+
+A <- joint.aldex[joint.aldex$effect.x > 0 & joint.aldex$effect.y < 0,]
+B <- joint.aldex[joint.aldex$effect.x < 0 & joint.aldex$effect.y > 0,]
+
+joint.aldex.upreg <- joint.aldex[joint.aldex$effect.x > 0 & joint.aldex$effect.y > 0,]
+joint.aldex.downreg <- joint.aldex[joint.aldex$effect.x < 0 & joint.aldex$effect.y < 0,]
+
+write.table(joint.aldex.upreg$seqID, file = here::here("data", "transcriptome", "jointaldex_oil_upreg_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+write.table(joint.aldex.downreg$seqID, file = here::here("data", "transcriptome", "jointaldex_oil_downreg_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+write.table(aldex.oil.results$seqID, file = here::here("data", "transcriptome", "aldex_oil_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+write.table(DS2.oil.results$V1, file = here::here("data", "transcriptome", "DS2_oil_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+```
+
+I then used the QIIME script filter_fasta.py to filter the Trinity.fasta on Cypress.
+

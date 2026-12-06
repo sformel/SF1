@@ -9,99 +9,234 @@ output: html_document
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-#Filter and makes sense of Trinotate and dammti annotations
-
-last updated: Dec 14, 2020 by Steve Formel
-
+Filter and makes sense of TOA annotations
 ## Load Libraries
 
 ```{r, echo=FALSE, message=FALSE}
 
 library(here)
 library(tidyverse)
+library(data.table)
+library(reshape2)
+library(stringr)
 ```
 
 ## Load in data 
 
-```{r}
+Average results for Autoclaved Soil.
 
-# isoform matrix if needed
-# df = read.table(here::here("data",
-#                      "transcriptome",
-#                      "SF1_Trinity_24Mar2019_output",
-#                      "salmon_output",
-#                      "salmon.isoform.counts.matrix"), 
-#                 header=T,
-#                 com='', 
-#                 row.names=1,
-#                 check.names=F,
-#                 sep='\t')
+``` {r}
 
+#Autoclaved Soil
+df.auto.1 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run1.Autoclave.rds"))
 
-# df.meta = read.csv(here::here("data",
-#                         "transcriptome",
-#                         "SF1_Trinity_24Mar2019_output",
-#                         "salmon_output",
-#                         "SF1_done_sample_sheet.csv"), 
-#                         fileEncoding="UTF-8-BOM")
+df.auto.2 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run2.Autoclave.rds"))
 
-# colnames(df) <- df.meta$sample_ID
+df.auto.3 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run3.Autoclave.rds"))
 
-#read in trinotate results
-trinotate <- read.csv(file = here("data",
-                                  "transcriptome",
-                                  "Trinotate",
-                                  "trinotate_annotation_report_11Sep2019.csv")) 
+#Average values
+df.auto.mean <- (df.auto.1 + df.auto.2 + df.auto.3)/3
 
-LF <- list.files(path = here("data", 
-                             "transcriptome",
-                             "SF1_Trinity_24Mar2019_output",
-                             "DEseq_output"), pattern = "*.DESeq2.DE_results$", full.names = TRUE)
-df.list = lapply(LF, 
-                 read.table, 
-                 header=T,
-                 com='', 
-                 row.names=1,
-                 check.names=F,
-                 sep='\t')
-```
+rm(df.auto.1)
+rm(df.auto.2)
+rm(df.auto.3)
 
-Filter out the log2fold change above absolute value of 10 and add rownames as variables
-
-```{r}
-
-df.list.filt <- lapply(df.list, function(x){
-  x %>% 
-  filter(abs(log2FoldChange)>10)
-})
-
-df.list.filt <- lapply(df.list.filt, function(x){
-  x$transcript_id <- rownames(x)
-  return(x)
-})
-```
-
-
-What are the genes listed in live soil when you add oil?
-
-```{r}
-
-df_Live_oil_FX <- inner_join(df.list.filt[[1]], trinotate,  by = "transcript_id")
-df_No_oil_autoclave_FX <- inner_join(df.list.filt[[2]], trinotate,  by = "transcript_id")
-df_Yes_oil_autoclave_FX <- inner_join(df.list.filt[[5]], trinotate,  by = "transcript_id")
-df_autoclave_oil_FX <- inner_join(df.list.filt[[6]], trinotate,  by = "transcript_id")
-
-df_Live_oil_FX %>% 
-  select(transcript_id, log2FoldChange, Kegg)
-
-df_autoclave_oil_FX %>% 
-  select(transcript_id, log2FoldChange, Kegg)
-
-df_No_oil_autoclave_FX %>% 
-  select(transcript_id, log2FoldChange, gene_ontology_blast)
-
-df_Yes_oil_autoclave_FX %>% 
-  select(transcript_id, log2FoldChange, gene_ontology_blast)
+#make variable to compare with DESeq2
+aldex.results.auto <- df.auto.mean[abs(df.auto.mean$effect) > 2,]
+aldex.results.auto$seqID <- rownames(aldex.results.auto)
 
 ```
+
+``` {r}
+#Live Soil
+df.live.1 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run1.Live.rds"))
+
+df.live.2 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run2.Live.rds"))
+
+df.live.3 <- readRDS(here::here("data","transcriptome","aldex_runs_on_cypress","SF1_aldex_oil_MC500_run3.Live.rds"))
+
+#Average values
+df.live.mean <- (df.live.1 + df.live.2 + df.live.3)/3
+
+rm(df.live.1)
+rm(df.live.2)
+rm(df.live.3)
+
+#make variable to compare with DESeq2
+aldex.results.live <- df.live.mean[abs(df.live.mean$effect) > 2,]
+aldex.results.live$seqID <- rownames(aldex.results.live)
+
+df.oil.aldex.results <- inner_join(x = aldex.results.live,
+           y = aldex.results.auto, 
+           by = "seqID")
+
+dim(df.oil.aldex.results)
+```
+
+#### Plot on autoclaved soil
+
+``` {r}
+
+ggplot(data = df.auto.mean,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0)  
+
+ggsave("../../test_for_aldex_issue/auto1.png")
+
+```
+
+#### Plot on Live Soil
+
+```{r}
+ggplot(data = df.live.mean,
+       aes(x = diff.win,
+           y = diff.btw)) +
+  geom_point(shape = 21, 
+             aes(color = effect > 2 | effect < -2)) +
+  geom_abline(intercept = 0, slope = -2, color = "gray") +
+  geom_abline(intercept = 0, slope = 2, color = "gray") +
+  geom_abline(intercept = 0, slope = -1, linetype = "dashed", color = "gray") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray") +
+  theme_bw() +
+  scale_color_manual(values = c("black", "red")) +
+  expand_limits(x = 0, y = 0)  
+
+ggsave("../../test_for_aldex_issue/live1.png")
+```
+
+
+## Import DESeq2 Results from Trinity
+
+```{r}
+
+filenames <- list.files(path = here::here("data", "transcriptome", "SF1_Trinity_24Mar2019_output","DEseq_output"),
+                        full.names = TRUE, 
+                        pattern = "*results$")
+
+DE_genes <- do.call("rbind", lapply(filenames, fread, data.table = FALSE))
+
+#Group by main effects of treatments
+
+DE_genes.Live <- DE_genes %>%
+  filter(sampleA=="soil_L_oil_N" & sampleB=="soil_L_oil_Y" & padj<0.05)
+
+DE_genes.Sterile <- DE_genes %>%
+  filter(sampleA=="soil_S_oil_N" & sampleB=="soil_S_oil_Y" & padj<0.05)
+
+#Filter for significance
+res <- DE_genes.Live
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab$seqID <- sigtab$V1
+
+#save for join below
+DS2.genes.live <- sigtab
+head(sigtab)
+
+res <- DE_genes.Sterile
+alpha = 0.01
+sigtab = res[which(res$padj < alpha), ]
+sigtab$seqID <- sigtab$V1
+
+#save for join below
+DS2.genes.auto <- sigtab
+head(sigtab)
+
+DS2.oil.results <- inner_join(x = DS2.genes.auto,
+           y = DS2.genes.live, 
+           by = "seqID")
+
+dim(DS2.oil.results)
+```
+
+## What genes are in common between aldex and DS2?
+
+```{r}
+
+any(DS2.oil.results$seqID %in% df.oil.aldex.results$seqID)
+any(df.oil.aldex.results$seqID %in% DS2.oil.results$seqID)
+
+```
+
+## Make transcript list for filtering Trinity.fasta
+
+This filtered assembly will speed up annotation by only annotating DE genes.
+
+```{r}
+
+aldex.oil.results <- rbind(aldex.results.auto, aldex.results.live)
+DS2.oil.results <- rbind(DS2.genes.live, DS2.genes.auto)
+
+write.table(aldex.oil.results$seqID, file = here::here("data", "transcriptome", "aldex_oil_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+write.table(DS2.oil.results$V1, file = here::here("data", "transcriptome", "DS2_oil_DEG_list.txt"), row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+```
+
+I then used the QIIME script filter_fasta.py to filter the Trinity.fasta on Cypress and ran those fasta files in TOA
+
+## Bring in TOA results
+
+```{r}
+
+#import annotation file
+TOA.DS2 <- read.table(here::here("data", "transcriptome", "TOA", "toapipelineaa-210110-223119_DS2", "plant-annotation.csv"), header = TRUE, sep = ";")
+
+TOA.DS2 <- rename(TOA.DS2, seqID = seq_id)
+
+c <- colsplit(TOA.DS2$seqID, pattern = " ", names = c("seqID", "length", "path"))
+
+TOA.DS2$seqID <- c$seqID
+TOA.DS2$length <- c$length
+TOA.DS2$path <- c$path
+
+#Join with DS2 DEG
+DS2.annot <- inner_join(DS2.oil.results, TOA.DS2, by = "seqID")
+
+DS2.oil.results$seqID %in% TOA.DS2$seqID
+
+#filter to min evalue and first hit (which almost always has the largest identity)
+DS2.annot.min <- DS2.annot[DS2.annot$hsp_evalue == ave(DS2.annot$hsp_evalue, DS2.annot$seqID, FUN=min), ]
+DS2.annot.min <- DS2.annot.min[DS2.annot.min$hit_num == ave(DS2.annot.min$hit_num, DS2.annot.min$seqID, FUN=min), ]
+
+DS2.annot.GO <- DS2.annot.min %>% 
+  separate_rows(go_id, sep = "\\*")
+
+#add factor to differentiate up and down-regulation
+DS2.annot.GO$oil <- ifelse(DS2.annot.GO$log2FoldChange.x > 0, 1, -1)
+
+#Fix GO ID for mapping
+DS2.annot.GO$go_id <- gsub("GO:", "", DS2.annot.GO$go_id)
+DS2.annot.GO$go_id[DS2.annot.GO$go_id==""] <- NA
+DS2.annot.GO$go_id <- paste0("GO:", DS2.annot.GO$go_id)
+
+#import GO term map
+GO.map <- read.table(here::here("data", "transcriptome", "TOA", "toapipelineaa-210110-223119_DS2", "stats", "go-stats.csv"), header = TRUE, sep = ";")
+
+DS2.annot.plot.df <- left_join(DS2.annot.GO, GO.map, by = c("go_id" = "go_term")) %>% 
+  select(seqID, desc, description, namespace, species, oil, hsp_evalue, hit)
+
+
+DS2.annot.plot.df %>% 
+  ggplot(aes(x = forcats::fct_reorder(desc, oil),
+             y = oil,
+             fill = namespace)) +
+  geom_col() +
+  labs(y = "GO Term Richness") +
+  theme_bw() +
+  theme(axis.text.x = element_text(hjust = 1, angle = 45))
+
+```
+
+
+
 

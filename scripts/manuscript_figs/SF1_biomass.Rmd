@@ -32,6 +32,8 @@ library(here)
 library(brms)
 library(modelr)
 library(tidybayes)
+library(data.table)
+library(plyr)
 
 ```
 
@@ -40,19 +42,36 @@ library(tidybayes)
 
 ```{r}
 
-df <- read_excel(here("data", 
+df <- read_excel(here::here("data", 
                       "plant", 
                       "SF1_GC_data.xlsx"),
                  sheet = "biomass")
 
+#clean 
+
+df$soil <- revalue(df$soil, replace = c("L" = "Live Soil", "S" = "Autoclaved Soil"))
+df$oil <- revalue(df$oil, replace = c("Y" = "Oiled", "N" = "No Oil Added"))
+
 #Make total mass
-df <- df %>%
-  group_by(plantID) %>%
-  mutate(total_mass = sum(dry_mass))
+df.total <- df %>%
+  group_by(plantID, soil, oil) %>%
+  dplyr::summarize(total_mass = sum(dry_mass)) 
+
+df.BG <- df %>%
+  filter(Tissue %in% c("IR", "OT-BG")) %>%
+  group_by(plantID, soil, oil) %>%
+  dplyr::summarize(total_mass = sum(dry_mass)) 
+
+df.AG <- df %>%
+  filter(Tissue %in% c("AG", "OT-AG")) %>%
+  group_by(plantID, soil, oil) %>%
+  dplyr::summarize(total_mass = sum(dry_mass)) 
 
 
+#For plotting AG vs BG
+
+df.compare <- rbindlist(list("Aboveground" = df.AG, "Belowground" = df.BG), idcol = "Type")
 ```
-
 
 ## Explore data
 
@@ -68,7 +87,7 @@ df %>%
   xlab("Oil Added")
 
 #Total Biomass
-df %>%
+df.total %>%
   ggplot(aes(x = oil, 
              y = total_mass, 
              fill = soil)) +
@@ -77,44 +96,317 @@ df %>%
 
 ```
 
+## Compare AG and BG for ANOVA results
+```{r}
+
+df.compare %>%
+  ggplot(aes(x = soil, 
+             y = total_mass, 
+             fill = oil)) +
+  geom_boxplot() +
+  facet_grid(~ Type) +
+  theme_bw() +
+  scale_fill_manual(values = c("lightgray", "black")) +
+  labs(y = "Mass (g)",
+       fill = "Oil") +
+  theme(axis.title.x = element_blank()) 
+
+#or
+
+df.compare.mean <- df.compare %>%
+  dplyr::group_by(soil, oil, Type) %>% 
+  dplyr::summarise(mean_mass = mean(total_mass),
+            sd = sd(total_mass),
+            se = sd(total_mass)/sqrt(n()))
+
+df.compare.mean %>%
+  ggplot(aes(x = soil,
+           y = mean_mass,
+           color = oil)) +
+  geom_point(size = 5,
+             position = position_dodge(width = 0.3)) +
+  geom_errorbar(aes(ymin = mean_mass-2*se,
+                    ymax = mean_mass+2*se),
+                width = 0.2,
+                size = 0.5,
+                position = position_dodge(width = 0.3)) +
+  facet_grid(~ Type) +
+  theme_bw() +
+  scale_color_manual(values = c("gray", "black")) +
+  labs(y = "Mean Mass (g)",
+       color = "Oil",
+       caption = "Error bars represent ± 2 SE") +
+  theme(axis.title.x = element_blank(),
+        legend.position = "bottom") +
+  ylim(0,30)
+
+ggsave("~/Dropbox/PhD_and_Academia/PhD/public_defense/images/SF1_plant_mass.png", height = 5, width = 7)
+```
+
+
 Oil might have affected plants growing in autoclaved soil, but it did not effect those growing in live soil.
 
 ```{r}
 
-m <- lm(total_mass ~ soil*oil, data = df)
+m <- lm(total_mass ~ soil*oil, data = df.total)
 summary(m)
 hist(resid(m))
 shapiro.test(resid(m))
+car::Anova(m, type = "III")
+TukeyHSD(aov(m))
 
 ```
 
-See if it can be transformed
+Sig for soil, not oil.  Normal data.
+
+``` {r}
+
+m <- lm(total_mass ~ soil*oil, data = df.AG)
+summary(m)
+hist(resid(m))
+shapiro.test(resid(m))
+car::Anova(m, type = "III")
+```
+
+Sig for soil and oil.  Is normal.
+
+``` {r}
+
+m <- lm(sqrt(total_mass) ~ soil*oil, data = df.BG)
+summary(m)
+hist(resid(m))
+shapiro.test(resid(m))
+car::Anova(m, type = "III")
+```
+
+Needs to be sqrt-transformed for normality and then autocxlaving isn't quite significant and oil is not.
 
 ```{r}
 
-m <- lm(sqrt(total_mass) ~ soil*oil, data = df)
-summary(m)
-hist(resid(m))
-shapiro.test(resid(m))
+df.total$RS_ratio <- df.BG$total_mass/df.AG$total_mass
 
-m <- lm(log(total_mass) ~ soil*oil, data = df)
+m <- lm(log(RS_ratio) ~ soil*oil, data = df.total)
+
 summary(m)
 hist(resid(m))
 shapiro.test(resid(m))
+car::Anova(m, type = "III")
+```
+Not significant, even after transformed.
+
+## Bayesian LM
+
+Make model- total mass
+
+```{r, message = FALSE, results = 'hide'}
+
+M <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.total,
+          family = "gamma",
+          chains = 4, 
+          cores = 4,
+          seed = 1,
+          iter = 5000)
+
+#check results
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+summary(M)
+conditional_effects(M)
+
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
 
 ```
 
 
-Can't be transformed. Let's see if we can fit it with Bayes.
+It does look like sterile soil increased the biomass, while oil didn't quite decrease it. The model fit is pretty good. 
 
-## Bayesian LM
-
-Make model
+Make model- AG mass
 
 ```{r, message = FALSE, results = 'hide'}
 
 b0 <- brm(total_mass ~ 1 + soil*oil, 
-          data = df,
+          data = df.AG,
+          family = "gamma",
+          chains = 4, 
+          cores = 4,
+          seed = 1,
+          iter = 5000)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+Make model- IR mass
+
+```{r, message = FALSE, results = 'hide'}
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.IR,
+          family = "gamma",
+          chains = 4, 
+          cores = 4,
+          seed = 1,
+          iter = 5000)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+Not bad fit, beta estimate for soil and oil cross zero.
+
+Make model- OT mass
+
+```{r, message = FALSE, results = 'hide'}
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.OT,
+          family = "gamma",
+          chains = 4, 
+          cores = 4,
+          seed = 1,
+          iter = 5000)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+
+## Plot with tidy_bayes-----
+
+```{r}
+
+grid = df %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df$Treatment <- interaction(df$oil, df$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df$Treatment <- plyr::revalue(df$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df, shape = 21) +
+    labs(subtitle = "All Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom")
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass.png"), width = 6, height = 6, units = "in")
+```
+
+This shows posteriors of the median of each group (black intervals and the density plots)
+
+### Make model- Inside Root mass
+
+```{r, message = FALSE, results = 'hide', message = FALSE}
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.IR,
           family = "skew_normal",
           chains = 4, cores = 4,
           seed = 1)
@@ -143,13 +435,11 @@ loo_R2(object = M)
 
 ```
 
-Not a perfect model, but it does look like sterile soil increased the biomass, while oil decreased it.  Probably not interactive effect, however.
-
 ## Plot with tidy_bayes-----
 
 ```{r}
 
-grid = df %>%
+grid = df.IR %>%
   data_grid(soil, oil)
 
 fits = grid %>%
@@ -158,15 +448,504 @@ fits = grid %>%
 preds = grid %>%
   add_predicted_draws(M)
 
-df %>%
-  ggplot(aes(x = total_mass, y = interaction(oil, soil))) +
-  stat_halfeye(aes(x = .value), scale = 0.6, position = position_nudge(y = 0.175), data = fits) +
-  stat_interval(aes(x = .prediction), data = preds) +
-  geom_point(data = df) +
-  scale_color_brewer() +
-  theme_bw()
+df.IR$Treatment <- interaction(df.IR$oil, df.IR$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.IR$Treatment <- plyr::revalue(df.IR$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.IR,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.IR, shape = 21) +
+    labs(subtitle = "Inside Roots",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_IR.png"), width = 6, height = 6, units = "in")
+```
+
+### Make model- Aboveground mass
+
+```{r, message = FALSE, results = 'hide'}
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.AG,
+          family = "skew_normal",
+          chains = 4, cores = 4,
+          seed = 1)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
 
 ```
 
-This shows posteriors of the mean of each group (black intervals and the density plots) and posterior predictive intervals (blue).
+## Plot with tidy_bayes-----
 
+```{r}
+
+grid = df.AG %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df.AG$Treatment <- interaction(df.AG$oil, df.AG$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.AG$Treatment <- plyr::revalue(df.AG$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.AG,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.AG, shape = 21) +
+    labs(subtitle = "AG Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_AG.png"), width = 6, height = 6, units = "in")
+```
+
+### Make model- OT mass
+
+```{r, message = FALSE, results = 'hide'}
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.OT,
+          family = "skew_normal",
+          chains = 4, cores = 4,
+          seed = 1)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+## Plot with tidy_bayes-----
+
+```{r}
+
+grid = df.OT %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df.OT$Treatment <- interaction(df.OT$oil, df.OT$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.OT$Treatment <- plyr::revalue(df.OT$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.OT,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.OT, shape = 21) +
+    labs(subtitle = "OT Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_OT.png"), width = 6, height = 6, units = "in")
+```
+
+### Make model- IROT mass
+
+```{r, message = FALSE, results = 'hide'}
+
+df.IROT <- df %>%
+  filter(Tissue %in% c("IR", "OT")) %>%
+  group_by(plantID) %>%
+  mutate(total_mass = sum(dry_mass)) 
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.IROT,
+          family = "skew_normal",
+          chains = 4, cores = 4,
+          seed = 1)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+## Plot with tidy_bayes-----
+
+```{r}
+
+grid = df.IROT %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df.IROT$Treatment <- interaction(df.IROT$oil, df.IROT$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.IROT$Treatment <- plyr::revalue(df.IROT$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.IROT,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.IROT, shape = 21) +
+    labs(subtitle = "IROT Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_IROT.png"), width = 6, height = 6, units = "in")
+```
+
+### Make model- AGOT mass
+
+```{r, message = FALSE, results = 'hide'}
+
+df.AGOT <- df %>%
+  filter(Tissue %in% c("AG", "OT")) %>%
+  group_by(plantID) %>%
+  mutate(total_mass = sum(dry_mass)) 
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.AGOT,
+          family = "skew_normal",
+          chains = 4, cores = 4,
+          seed = 1)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+## Plot with tidy_bayes-----
+
+```{r}
+
+grid = df.AGOT %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df.AGOT$Treatment <- interaction(df.AGOT$oil, df.AGOT$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.AGOT$Treatment <- plyr::revalue(df.AGOT$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.AGOT,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.AGOT, shape = 21) +
+    labs(subtitle = "AGOT Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_AGOT.png"), width = 6, height = 6, units = "in")
+```
+
+### Make model- AGIR mass
+
+```{r, message = FALSE, results = 'hide'}
+
+df.AGIR <- df %>%
+  filter(Tissue %in% c("AG", "IR")) %>%
+  group_by(plantID) %>%
+  mutate(total_mass = sum(dry_mass)) 
+
+b0 <- brm(total_mass ~ 1 + soil*oil, 
+          data = df.AGIR,
+          family = "skew_normal",
+          chains = 4, cores = 4,
+          seed = 1)
+```
+
+Check model Results
+
+```{r}
+
+#https://bayesed-and-confused.netlify.app/post/model-fit-checks/
+
+M <- b0
+pp_check(object = M, type = "dens_overlay", nsamples = 100)
+pp_check(M, type = "stat", stat = 'median', nsamples = 100)
+pp_check(M, type = "stat", stat = 'mean', nsamples = 100)
+pp_check(M,type = 'intervals', nsamples = 100)
+
+plot(M)
+as.data.frame(posterior_summary(M))
+
+#R2
+as.data.frame(bayes_R2(object = M,resp = NULL,summary = TRUE,robust = FALSE,probs = c(0.025, 0.975)))
+
+#loo_R2
+loo_R2(object = M)
+
+```
+
+## Plot with tidy_bayes-----
+
+```{r}
+
+grid = df.AGIR %>%
+  data_grid(soil, oil)
+
+fits = grid %>%
+  add_fitted_draws(M)
+
+preds = grid %>%
+  add_predicted_draws(M)
+
+df.AGIR$Treatment <- interaction(df.AGIR$oil, df.AGIR$soil)
+fits$Treatment <- interaction(fits$oil, fits$soil)
+preds$Treatment <- interaction(preds$oil, preds$soil)
+
+df.AGIR$Treatment <- plyr::revalue(df.AGIR$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+fits$Treatment <- plyr::revalue(fits$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+preds$Treatment <- plyr::revalue(preds$Treatment, replace = c("N.S" = "No Oil Added, Autoclaved Soil",
+                                                        "Y.S" = "Oiled, Autoclaved Soil",
+                                                        "N.L" = "No Oil Added, Live Soil",
+                                                        "Y.L" = "Oiled, Live Soil"))
+
+  ggplot(data = df.AGIR,
+         aes(x = total_mass, 
+             y = Treatment)) +
+    stat_halfeye(aes(x = .value), 
+                 scale = 0.6, 
+                 position = position_nudge(y = 0.175), 
+                 data = fits) +
+    scale_color_manual(values = c("lightgray", "darkgray", "black")) +
+    theme_bw() +
+    geom_point(data = df.AGIR, shape = 21) +
+    labs(subtitle = "AGIR Tissue",
+         y = "Treatment",
+         x = "Total Dry Mass (g)") +
+    scale_y_discrete(labels = c("No Oil Added \nLive Soil ", 
+                                "Oiled \nLive Soil",
+                                "No Oil Added \nAutoclaved Soil",
+                                "Oiled \n Autoclaved Soil")) +
+    theme(legend.position = "bottom") 
+    
+  
+ggsave(here::here("figs","manuscript","biomass","SF1_biomass_AGOT.png"), width = 6, height = 6, units = "in")
+```
