@@ -5,7 +5,7 @@ instead of picking files out of directories that also contain things that must N
 be submitted (the NC_SF1_01 negative controls, 16S test.fq, the filtered/ subfolder,
 PDFs and md5 manifests).
 
-    /Users/thedatapatch/Documents/github/SF1/ncbi_upload_staging/
+    /Users/thedatapatch/github/SF1/ncbi_upload_staging/
 
 It is built from `upload_filelist.txt` using **hard links**, so it consumes no extra
 disk despite showing 104 GB. Deleting it is safe and will not touch the originals:
