@@ -1,8 +1,10 @@
 # Uploading the reads with FileZilla
 
-**Command-line alternative:** `ncbi_submission/upload.sh <16S|ITS|RNAseq> [--go]` uploads one
-assay's staging folder to `<upload folder>/SF1_<assay>` with lftp or Aspera, checks it against
-the SRA sheet first, and verifies remote sizes after. See the header of the script for settings.
+**Command-line alternative:** `ncbi_submission/upload.sh` uploads over SFTP with lftp
+(`brew install lftp`). `upload.sh --test` sends one small 16S file; `upload.sh all --go`
+sends 16S, ITS and RNA-seq to `SF1_16S`, `SF1_ITS` and `SF1_RNA`. It checks each staging
+folder against its SRA sheet first, skips files already complete on the server, shows
+progress, and verifies remote sizes at the end. See the header of the script for settings.
 
 A staging folder holds exactly the 104 files to submit, so you can drag one folder
 instead of picking files out of directories that also contain things that must NOT
