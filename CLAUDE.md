@@ -37,6 +37,8 @@ Almost everything except scripts and `ncbi_submission/` is gitignored. **Git is 
 ```bash
 python3 ncbi_submission/build_ncbi_metadata.py          # regenerate NCBI sheets + check files exist
 python3 ncbi_submission/build_ncbi_metadata.py --md5    # also md5-verify against vendor manifests (~104 GB read)
+ncbi_submission/upload.sh all                           # check staged reads vs SRA sheets (sends nothing)
+ncbi_submission/upload.sh --test | all --go             # SFTP upload to NCBI preload folders (lftp; asks for password)
 ```
 
 Knit an analysis: open `SF1.Rproj` in RStudio and knit the Rmd, or run `Rscript -e 'rmarkdown::render("scripts/manuscript_figs/<file>.Rmd")'` from the project root.

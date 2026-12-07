@@ -12,20 +12,35 @@ python3 build_ncbi_metadata.py --md5    # also verify md5 against vendor manifes
 
 ## Current status — as of 2026-12-06
 
-**Update 2026-12-06:** the indexing problem below has cleared. All 32 BioSamples now
-resolve in the public BioSample database, and PRJNA745438 links to exactly these 32 (no
-duplicates). The SRA submissions can go ahead. An SRA submission, SUB16432413, was
-started on 2026-08-24 but not completed.
+**All three SRA submissions were submitted on 2026-12-06** and are waiting on NCBI
+processing. Reads were uploaded with `upload.sh all --go` over SFTP (~25-35 MB/s; the
+whole 104 GB took about an hour) and every file was size-verified on the server.
+
+**Next steps**
+
+1. Once NCBI finishes processing, check each submission: status "Processed", no
+   errors, SRR run accessions assigned, 20 / 20 / 12 runs.
+2. Record the SRR accessions here (e.g. a run-accession report TSV beside the
+   BioSample reports).
+3. **Then set the release dates** on the BioProject, BioSamples and SRA submissions so
+   the data becomes public.
+4. Only after the SRA runs are publicly visible: the local raw reads may be deleted
+   (check hard-link counts first, see CLAUDE.md), and the preload folders on NCBI's
+   server can be left to expire.
 
 | Step | State |
 |---|---|
 | Soil BioSamples (20) | **Registered** in SUB16418059 (report: `SUB16418059.tsv`). SAMN62518331–SAMN62518350 |
 | Root BioSamples (12) | **Registered** in SUB16418102 (report: `SUB16418102.tsv`). SAMN62518364–SAMN62518375 |
-| All SRA metadata sheets | **Ready.** 52/52 rows carry accessions; headers match `SRA_metadata_acc.xlsx` exactly |
-| 16S reads (40 files, 567 MB) | staged at `ncbi_upload_staging/16S/` |
-| ITS reads (40 files, 466 MB) | staged at `ncbi_upload_staging/ITS/` |
-| RNA-seq reads (24 files, 103 GB) | **uploading** via FileZilla, 2026-08-18 evening |
-| SRA submissions | **Unblocked 2026-12-06** — see below for the history |
+| 16S SRA (20 runs, 40 files, 0.55 GB) | **Submitted 2026-12-06** in SUB16432413; preload folder `SF1_16S` |
+| ITS SRA (20 runs, 40 files, 0.46 GB) | **Submitted 2026-12-06**; preload folder `SF1_ITS` |
+| RNA-seq SRA (12 runs, 24 files, 103 GB) | **Submitted 2026-12-06**; preload folder `SF1_RNA` |
+| Release to public | **Pending** — after processing is checked |
+
+Preload folders are under `uploads/sformel_tulane.edu_0ng892eM/` on
+`sftp-private.ncbi.nlm.nih.gov` (user `subftp`; password from the portal). Metadata
+sheets used: `SF1_SRA_metadata_{16S,ITS,RNAseq}.tsv`, all keyed on existing BioSample
+accessions.
 
 ### The problem (resolved 2026-12-06)
 
@@ -38,19 +53,17 @@ not yet linked under BioProject PRJNA745438, and BioSample→BioProject linkage 
 BioSample→SRA visibility come from the same indexing pass. The BioSamples had completed
 roughly 28 minutes earlier, which is well within the normal few-hour window.
 
-**Next action:** retry the SRA submissions. If they still fail more than ~24 h after the
-BioSamples were registered, email sra@ncbi.nlm.nih.gov with the BioSample submission ID
-and the accession range — this is a routine fix for them.
+Resolution: by 2026-12-06 all 32 BioSamples were indexed and linked to PRJNA745438,
+and the SRA submissions went through with the same sheets. (`sra_support_email.txt` was
+drafted for the helpdesk but is no longer needed.)
 
 **Do not** work around it by switching to the `SRA_metadata.xlsx` template variant that
 leads with `sample_name`. That variant registers BioSamples and SRA together and would
 create 20 duplicate BioSamples instead of linking to the existing ones.
 
-### Then
+### After release
 
-Three separate SRA submissions, one per assay, each linked to PRJNA745438. Upload folders
-are per-assay under `ncbi_upload_staging/` (hard links, no disk cost; rebuild instructions
-in `FILEZILLA_UPLOAD.md`). After that, the deferred work is a Zenodo archive of the soil
+The deferred work is a Zenodo archive of the soil
 chemistry — see "Soil chemistry is deliberately NOT here" below for why it was excluded
 and what a Frictionless data package would need to capture.
 
