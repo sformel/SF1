@@ -14,7 +14,7 @@
 #downloading 16S seqs from Novogene ftp
 #downloaded on Sept 6, 2019
 
-wget -r -l 20 --user="X202SC19080294-Z01_09_05_19_xBOA" --password="vpKtRt2v" ftp://usftp1.novogene.com
+wget -r -l 20 --user="[REDACTED]" --password="[REDACTED]" ftp://usftp1.novogene.com
 
 #move to VB lab box.com
 

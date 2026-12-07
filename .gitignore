@@ -23,3 +23,10 @@ SF1_RNAseq/
 
 # Hard-link staging folder for NCBI upload (see ncbi_submission/FILEZILLA_UPLOAD.md)
 ncbi_upload_staging/
+
+# Zenodo archive staging (large derived files)
+zenodo_archive/
+zenodo_work/
+
+# Full dissertation PDF (archived by Tulane; only Chapter 2 is in the Zenodo record)
+/The influence of salt marsh microbial communities*.pdf

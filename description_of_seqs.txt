@@ -1,1 +1,0 @@
-Description: S5_ITS are raw sequences, uploaded immediately upon receipt from the sequencing company.  

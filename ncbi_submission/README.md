@@ -10,37 +10,37 @@ python3 build_ncbi_metadata.py          # build sheets + verify files exist
 python3 build_ncbi_metadata.py --md5    # also verify md5 against vendor manifests (~104 GB)
 ```
 
-## Current status — as of 2026-12-06
+## Current status — as of 2026-12-07
 
-**All three SRA submissions were submitted on 2026-12-06** and are waiting on NCBI
-processing. Reads were uploaded with `upload.sh all --go` over SFTP (~25-35 MB/s; the
-whole 104 GB took about an hour) and every file was size-verified on the server.
+**Done: all 52 SRA runs are public under PRJNA745438, released 2026-08-20.**
 
-**Next steps**
+It turned out the August 2026 SRA submissions had gone through after all, despite the
+"Cannot find existing BioSamples" error described below. On 2026-12-07 the three
+submissions re-sent on 2026-12-06 were each rejected as *"duplicate of SUB16418248.
+Identical files"*. That means NCBI already holds byte-identical copies of every file, so
+those three failed submissions need no action.
 
-1. Once NCBI finishes processing, check each submission: status "Processed", no
-   errors, SRR run accessions assigned, 20 / 20 / 12 runs.
-2. Record the SRR accessions here (e.g. a run-accession report TSV beside the
-   BioSample reports).
-3. **Then set the release dates** on the BioProject, BioSamples and SRA submissions so
-   the data becomes public.
-4. Only after the SRA runs are publicly visible: the local raw reads may be deleted
-   (check hard-link counts first, see CLAUDE.md), and the preload folders on NCBI's
-   server can be left to expire.
+Run table: `SRA_runinfo_PRJNA745438.csv`, downloaded from NCBI on 2026-12-07. Checked
+against the three SRA sheets: all 52 `library_ID`s are present, nothing extra, every run
+on the expected BioSample, all on PRJNA745438. A public download of `SRR40287780` works.
+
+| Assay | SRA study | Runs | SRR range |
+|---|---|---|---|
+| 16S | SRA2519128 | 20 | SRR40287700–SRR40287719 |
+| ITS | SRA2519133 | 20 | SRR40287729–SRR40287748 |
+| RNA-seq | SRA2519132 | 12 | SRR40287769–SRR40287780 |
 
 | Step | State |
 |---|---|
-| Soil BioSamples (20) | **Registered** in SUB16418059 (report: `SUB16418059.tsv`). SAMN62518331–SAMN62518350 |
-| Root BioSamples (12) | **Registered** in SUB16418102 (report: `SUB16418102.tsv`). SAMN62518364–SAMN62518375 |
-| 16S SRA (20 runs, 40 files, 0.55 GB) | **Submitted 2026-12-06** in SUB16432413; preload folder `SF1_16S` |
-| ITS SRA (20 runs, 40 files, 0.46 GB) | **Submitted 2026-12-06**; preload folder `SF1_ITS` |
-| RNA-seq SRA (12 runs, 24 files, 103 GB) | **Submitted 2026-12-06**; preload folder `SF1_RNA` |
-| Release to public | **Pending** — after processing is checked |
+| Soil BioSamples (20) | Registered in SUB16418059 (`SUB16418059.tsv`). SAMN62518331–SAMN62518350 |
+| Root BioSamples (12) | Registered in SUB16418102 (`SUB16418102.tsv`). SAMN62518364–SAMN62518375 |
+| SRA runs (52) | **Public** since 2026-08-20 (see table above) |
+| Dec 2026 re-submissions (3) | Rejected as duplicates. Harmless, no action needed |
 
-Preload folders are under `uploads/sformel_tulane.edu_0ng892eM/` on
-`sftp-private.ncbi.nlm.nih.gov` (user `subftp`; password from the portal). Metadata
-sheets used: `SF1_SRA_metadata_{16S,ITS,RNAseq}.tsv`, all keyed on existing BioSample
-accessions.
+**Remaining:** the local raw reads may now be deleted under the CLAUDE.md rule (the runs
+are public), but only by deliberate choice, and only after checking hard-link counts.
+The preload folders on `sftp-private.ncbi.nlm.nih.gov` (`SF1_16S`, `SF1_ITS`, `SF1_RNA`)
+can be left to expire.
 
 ### The problem (resolved 2026-12-06)
 
