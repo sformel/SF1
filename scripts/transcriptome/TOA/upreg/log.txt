@@ -1,0 +1,321 @@
+#########################################
+Script started at 2021-01-24 14:33:08.
+#########################################
+TRANSCRIPTOME FILE: /Users/stephenformel/Documents/SF1_TOA/SF1_aldex_join_upreg.fasta
+#########################################
+ALIGNMENT DATASETS: monocots_04,dicots_04,refseq_plant,gymno_01,nr
+#########################################
+ALIGNMENT TOOLS (blastp): BLAST+
+THREADS: 4
+#########################################
+BLAST+ EVALUE: 1E-6
+BLAST+ MAX_TARGET_SEQS: 20
+BLAST+ MAX_HSPS: 999999
+BLAST+ QCOV_HSP_PERC: 0.0
+BLAST+ BLASTP OTHER PARAMETERS: NONE
+#########################################
+DIAMOND EVALUE: 1E-6
+DIAMOND MAX_TARGET_SEQS: 20
+DIAMOND MAX_HSPS: 999999
+DIAMOND BLASTP OTHER PARAMETERS: NONE
+#########################################
+RE-INDENTIFY SEQUENCES OF THE TRANSCRIPTOME FILE
+Re-identifing sequences ...
+        0.14 real         0.10 user         0.03 sys
+Sequences are re-identified.
+#########################################
+EXTRACT THE LONG OPEN READING FRAMES
+Extracting ORFs ...
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/compute_base_probs.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta 0 > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/base_freqs.dat
+
+
+-first extracting base frequencies, we'll need them later.
+
+
+- extracting ORFs from transcripts.
+-total transcripts to examine:       58
+CMD: touch /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder.__checkpoints_longorfs/TD.longorfs.ok
+
+
+#################################
+### Done preparing long ORFs.  ###
+##################################
+
+	Use file: /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.pep  for Pfam and/or BlastP searches to enable homology-based coding region identification.
+
+	Then, run TransDecoder.Predict for your final coding region predictions.
+
+
+        0.39 real         0.28 user         0.04 sys
+ORFs are extracted.
+#########################################
+PREDICT THE LIKELY CODING REGIONS
+Predicting codign regions ...
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/get_top_longest_fasta_entries.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds 5000 5000 > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_longest_5000
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/exclude_similar_proteins.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_longest_5000 > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_longest_5000.nr
+-skipping training candidate: TOANT0000057.p1, not unique enough
+-skipping training candidate: TOANT0000057.p2, not unique enough
+-skipping training candidate: TOANT0000030.p1, not unique enough
+-skipping training candidate: TOANT0000057.p3, not unique enough
+
+	-redundancy-minimized set includes 135 / 139 = 97.12%
+
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/get_top_longest_fasta_entries.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_longest_5000.nr 500 > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_500_longest
+PCT_GC: 52
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/seq_n_baseprobs_to_loglikelihood_vals.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_500_longest /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/base_freqs.dat > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/hexamer.scores
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/score_CDS_likelihood_all_6_frames.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/hexamer.scores > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.scores
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/select_best_ORFs_per_transcript.pl --gff3_file /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.gff3 --cds_scores /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.scores  --min_length_auto_accept 797  > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.best_candidates.gff3 
+Selecting best orfs
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/train_start_PWM.pl --transcripts /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta --selected_orfs /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_500_longest --out_prefix /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement
+Training start codon pattern recognition* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/build_atgPWM_+-.pl  --transcripts /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta  --selected_orfs /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.top_500_longest  --out_prefix /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement --pwm_left 20 --pwm_right 10 
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/feature_scoring.+-.pl  --features_plus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.+.features  --features_minus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.-.features  --atg_position 20  > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.feature.scores
+-round: 1
+-round: 2
+-round: 3
+-round: 4
+-round: 5
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/feature_scores_to_ROC.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.feature.scores > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.feature.scores.roc
+-parsing scores
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/plot_ROC.Rscript /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.feature.scores.roc || :
+null device 
+          1 
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/compute_AUC.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.feature.scores.roc
+null device 
+          1 
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/make_seqLogo.Rscript /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.+.pwm || :
+Error in library(seqLogo) : there is no package called ‘seqLogo’
+Execution halted
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/make_seqLogo.Rscript /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.-.pwm || :
+Error in library(seqLogo) : there is no package called ‘seqLogo’
+Execution halted
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/deplete_feature_noise.pl  --features_plus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.+.features  --pwm_minus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.-.pwm  --out_prefix /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced
+num features: 88	num_incorporate: 26
+-feature swap of score: 2.52555881920998 instead of -3.62374295623157
+-feature swap of score: -1.78288218471389 instead of -2.44883531724411
+-feature swap of score: 6.79103693169313 instead of -1.58179631357283
+-feature swap of score: 3.77686947291475 instead of -0.758184958712637
+-feature swap of score: 5.84323160318976 instead of -0.9896805453208
+-feature swap of score: 0.581389155189295 instead of -1.22914827619329
+-feature swap of score: 0.989523943576659 instead of -0.704574773801456
+-feature swap of score: 6.73977156507163 instead of -0.0418888872416942
+-feature swap of score: 4.91286635135075 instead of -0.629599150972216
+-feature swap of score: 2.84126761170789 instead of -0.418615392372255
+-feature swap of score: 1.47813622023976 instead of -0.117262628522971
+-feature swap of score: 1.51517981701185 instead of 1.05441259414333
+-feature swap of score: 1.96772081184931 instead of 1.6147320838551
+-num feature swaps: 13
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/feature_scoring.+-.pl  --features_plus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.+.features  --features_minus /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.-.features  --atg_position 20  > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.feature.scores
+-round: 1
+-round: 2
+-round: 3
+-round: 4
+-round: 5
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/feature_scores_to_ROC.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.feature.scores > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.feature.scores.roc
+-parsing scores
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/plot_ROC.Rscript /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.feature.scores.roc || :
+null device 
+          1 
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/compute_AUC.pl /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.feature.scores.roc
+null device 
+          1 
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/PWM/make_seqLogo.Rscript /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/start_refinement.enhanced.+.pwm || :
+Error in library(seqLogo) : there is no package called ‘seqLogo’
+Execution halted
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/start_codon_refinement.pl --transcripts /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta --gff3_file /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.best_candidates.gff3 --workdir /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder > /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.best_candidates.gff3.revised_starts.gff3
+Refining start codon selections.
+-number of revised start positions: 3
+* Running CMD: cp /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/transdecoder/longest_orfs.cds.best_candidates.gff3.revised_starts.gff3 reidentified-transcriptome.fasta.transdecoder.gff3
+copying output to final output file: reidentified-transcriptome.fasta.transdecoder.gff3* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/gff3_file_to_bed.pl reidentified-transcriptome.fasta.transdecoder.gff3 > reidentified-transcriptome.fasta.transdecoder.bed
+Making bed file: reidentified-transcriptome.fasta.transdecoder.bed
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/gff3_file_to_proteins.pl --gff3 reidentified-transcriptome.fasta.transdecoder.gff3 --fasta /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta  --genetic_code Universal > reidentified-transcriptome.fasta.transdecoder.pep
+Making pep file: reidentified-transcriptome.fasta.transdecoder.pep
+* Running CMD: /Users/stephenformel/Miniconda3/envs/transdecoder/opt/transdecoder/util/gff3_file_to_proteins.pl --gff3 reidentified-transcriptome.fasta.transdecoder.gff3 --fasta /Users/stephenformel/TOA-results/pipeline/toapipelineaa-210124-141818/reidentified-transcriptome.fasta --seqType CDS  --genetic_code Universal > reidentified-transcriptome.fasta.transdecoder.cds
+Making cds file: reidentified-transcriptome.fasta.transdecoder.cds
+transdecoder is finished.  See output files reidentified-transcriptome.fasta.transdecoder.*
+
+
+       28.01 real        26.75 user         0.86 sys
+Coding regions are predicted.
+#########################################
+RE-INDENTIFY SEQUENCES OF THE PEPTIDE FILE
+Re-identifing sequences ...
+        0.12 real         0.09 user         0.02 sys
+Sequences are re-identified.
+#########################################
+ALIGNMENT OF PEPTIDES TO MONOCOTS_04 PROTEOME
+Aligning peptides ...
+      102.66 real       366.04 user         1.37 sys
+Alignment is done.
+#########################################
+LOAD OF PEPTIDE ALIGNMENT TO MONOCOTS_04 PROTEOME INTO TOA DATABASE
+Loading alignmnet data ...
+        0.24 real         0.19 user         0.04 sys
+Data are loaded.
+#########################################
+ANNOTATION OF PEPTIDES WITH MONOCOTS_04
+Annotating peptides ...
+Total seqs: 65 - Annotated seqs: 50 - Non-annotated seqs: 15.
+        5.60 real         2.71 user         1.01 sys
+Annotation is done.
+#########################################
+ALIGNMENT OF PEPTIDES TO DICOTS_04 PROTEOME
+Aligning peptides ...
+       21.01 real        69.90 user         1.14 sys
+Alignment is done.
+#########################################
+LOAD OF PEPTIDE ALIGNMENT TO DICOTS_04 PROTEOME INTO TOA DATABASE
+Loading alignmnet data ...
+        0.16 real         0.11 user         0.03 sys
+Data are loaded.
+#########################################
+ANNOTATION OF PEPTIDES WITH DICOTS_04
+Annotating peptides ...
+Total seqs: 15 - Annotated seqs: 1 - Non-annotated seqs: 14.
+        4.96 real         2.20 user         0.62 sys
+Annotation is done.
+#########################################
+ALIGNMENT OF PEPTIDES TO REFSEQ_PLANT PROTEOME
+Aligning peptides ...
+       53.73 real       173.35 user         3.89 sys
+Alignment is done.
+#########################################
+LOAD OF PEPTIDE ALIGNMENT TO REFSEQ_PLANT PROTEOME INTO TOA DATABASE
+Loading alignmnet data ...
+        0.29 real         0.13 user         0.05 sys
+Data are loaded.
+#########################################
+ANNOTATION OF PEPTIDES WITH REFSEQ_PLANT
+Annotating peptides ...
+Total seqs: 14 - Annotated seqs: 0 - Non-annotated seqs: 14.
+        0.14 real         0.10 user         0.02 sys
+Annotation is done.
+#########################################
+ALIGNMENT OF PEPTIDES TO GYMNO_01 PROTEOME
+Aligning peptides ...
+        4.32 real        12.81 user         0.43 sys
+Alignment is done.
+#########################################
+LOAD OF PEPTIDE ALIGNMENT TO GYMNO_01 PROTEOME INTO TOA DATABASE
+Loading alignmnet data ...
+        0.13 real         0.10 user         0.02 sys
+Data are loaded.
+#########################################
+ANNOTATION OF PEPTIDES WITH GYMNO_01
+Annotating peptides ...
+Total seqs: 14 - Annotated seqs: 0 - Non-annotated seqs: 14.
+        1.77 real         0.79 user         0.29 sys
+Annotation is done.
+#########################################
+ALIGNMENT OF PEPTIDES TO NR PROTEOME
+Aligning peptides ...
+     2972.88 real      9989.24 user       244.14 sys
+Alignment is done.
+#########################################
+LOAD OF PEPTIDE ALIGNMENT TO NR PROTEOME INTO TOA DATABASE
+Loading alignmnet data ...
+        0.28 real         0.12 user         0.05 sys
+Data are loaded.
+#########################################
+ANNOTATION OF PEPTIDES WITH NR
+Annotating peptides ...
+Total seqs: 14
+Viridiplantae seqs: 0 - Contamination seqs: 0 - Viridiplantae&contamination seqs : 0
+Not annotate seqs: 14
+        0.15 real         0.11 user         0.03 sys
+Annotation is done.
+#########################################
+MERGER OF ALIGNMENT FILES
+Merging alignment files ...
+        0.24 real         0.20 user         0.03 sys
+Files are merged.
+#########################################
+MERGER OF PLANT ANNOTATION FILES
+Deleting the header record of monocots_04-annotation.csv ...
+        0.08 real         0.08 user         0.00 sys
+Record is deleted.
+Sorting data records of monocots_04-annotation.csv ...
+        0.03 real         0.01 user         0.00 sys
+Records are sorted.
+Deleting the header record of dicots_04-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Record is deleted.
+Sorting data records of dicots_04-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Records are sorted.
+Merging monocots_04-annotation.csv and dicots_04-annotation.csv ...
+1004 records read from the first annotation file.
+9 records read from the second annotation file.
+1013 records written in the merged annotation file.
+        0.22 real         0.19 user         0.03 sys
+Files are merged.
+Deleting temporal files of monocots_04-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+Deleting temporal files of dicots_04-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+Deleting the header record of refseq_plant-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Record is deleted.
+Sorting data records of refseq_plant-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Records are sorted.
+Adding annotation of refseq_plant-annotation.csv to the merged annotation file ...
+1013 records read from the first annotation file.
+0 records read from the second annotation file.
+1013 records written in the merged annotation file.
+        0.21 real         0.18 user         0.03 sys
+Files are merged.
+Deleting temporal files of refseq_plant-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+Deleting the header record of gymno_01-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Record is deleted.
+Sorting data records of gymno_01-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Records are sorted.
+Adding annotation of gymno_01-annotation.csv to the merged annotation file ...
+1013 records read from the first annotation file.
+0 records read from the second annotation file.
+1013 records written in the merged annotation file.
+        0.21 real         0.17 user         0.03 sys
+Files are merged.
+Deleting temporal files of gymno_01-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+Deleting the header record of nr-viridiplantae-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Record is deleted.
+Sorting data records of nr-viridiplantae-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Records are sorted.
+Adding annotation of nr-viridiplantae-annotation.csv to the merged annotation file ...
+1013 records read from the first annotation file.
+0 records read from the second annotation file.
+1014 records written in the merged annotation file.
+        0.24 real         0.20 user         0.03 sys
+Files are merged.
+Deleting temporal files of nr-viridiplantae-annotation.csv ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+Deleting temporal annotation files ...
+        0.00 real         0.00 user         0.00 sys
+Files are deleted.
+#########################################
+CALCULATE ANNOTATION STATISTICS
+Calculating stats ...
+1013 annotation records in annotation file.
+The statistics can be consulted in the file stats.csv.
+        0.67 real         0.41 user         0.09 sys
+Stats are calculated.
+date: illegal option -- -
+usage: date [-jnRu] [-d dst] [-r seconds] [-t west] [-v[+|-]val[ymwdHMS]] ... 
+            [-f fmt date | [[[mm]dd]HH]MM[[cc]yy][.ss]] [+format]
+expr: syntax error
+expr: syntax error
+expr: syntax error
+expr: syntax error
+#########################################
+Script ended OK at 2021-01-24 15:26:29 with a run duration of  s (000:00:00).
+#########################################

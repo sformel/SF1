@@ -1,0 +1,12 @@
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_N_rep1/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_N_rep2/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_N_rep3/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_Y_rep1/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_Y_rep2/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_L_oil_Y_rep3/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_N_rep1/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_N_rep2/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_N_rep3/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_Y_rep1/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_Y_rep2/quant.sf
+/lustre/project/svanbael/steve/SF1/SF1_Trinity_24Mar2019_output/salmon_output/soil_S_oil_Y_rep3/quant.sf
