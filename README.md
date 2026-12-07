@@ -14,7 +14,7 @@ mesocosms, 126 days, 2018. The experiment is Chapter 2 of:
 
 | What | Where |
 |---|---|
-| Processed data, dissertation chapter, lab notebooks, pilot study, Darwin Core Archive, and a snapshot of this code | Zenodo: [10.5281/zenodo.24953167](https://doi.org/10.5281/zenodo.24953167) |
+| Processed data, dissertation chapter, lab notebooks, pilot study, Darwin Core Archive, and a snapshot of this code | Zenodo: [10.5281/zenodo.24953166](https://doi.org/10.5281/zenodo.24953166) (all versions) |
 | Raw reads (16S, ITS, RNA-seq; 32 BioSamples, 52 SRA runs) | NCBI BioProject [PRJNA745438](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA745438) |
 | The other half of the shared ITS MiSeq run, including 5 of the 6 negative controls | NCBI BioProject [PRJNA599388](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA599388) |
 
