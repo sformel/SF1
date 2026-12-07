@@ -10,19 +10,24 @@ python3 build_ncbi_metadata.py          # build sheets + verify files exist
 python3 build_ncbi_metadata.py --md5    # also verify md5 against vendor manifests (~104 GB)
 ```
 
-## Current status — as of 2026-08-18
+## Current status — as of 2026-12-06
+
+**Update 2026-12-06:** the indexing problem below has cleared. All 32 BioSamples now
+resolve in the public BioSample database, and PRJNA745438 links to exactly these 32 (no
+duplicates). The SRA submissions can go ahead. An SRA submission, SUB16432413, was
+started on 2026-08-24 but not completed.
 
 | Step | State |
 |---|---|
-| Soil BioSamples (20) | **Registered.** SAMN62518331–SAMN62518350 |
-| Root BioSamples (12) | **Registered.** SAMN62518364–SAMN62518375 |
+| Soil BioSamples (20) | **Registered** in SUB16418059 (report: `SUB16418059.tsv`). SAMN62518331–SAMN62518350 |
+| Root BioSamples (12) | **Registered** in SUB16418102 (report: `SUB16418102.tsv`). SAMN62518364–SAMN62518375 |
 | All SRA metadata sheets | **Ready.** 52/52 rows carry accessions; headers match `SRA_metadata_acc.xlsx` exactly |
 | 16S reads (40 files, 567 MB) | staged at `ncbi_upload_staging/16S/` |
 | ITS reads (40 files, 466 MB) | staged at `ncbi_upload_staging/ITS/` |
 | RNA-seq reads (24 files, 103 GB) | **uploading** via FileZilla, 2026-08-18 evening |
-| SRA submissions | **Blocked** — see below |
+| SRA submissions | **Unblocked 2026-12-06** — see below for the history |
 
-### The open problem
+### The problem (resolved 2026-12-06)
 
 Submitting the 16S SRA failed with *"Cannot find existing BioSamples with provided
 accessions"*, listing all 20 soil accessions. The accessions in the sheet match NCBI's
