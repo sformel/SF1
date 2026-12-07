@@ -28,17 +28,18 @@ folder path. They are per-account, not per-submission, and are not stored in thi
 
 | Setting | Value |
 |---|---|
-| Protocol | FTP - File Transfer Protocol |
-| Host | `ftp-private.ncbi.nlm.nih.gov` |
-| Encryption | Only use plain FTP (insecure) |
+| Protocol | SFTP - SSH File Transfer Protocol |
+| Host | `sftp-private.ncbi.nlm.nih.gov` (port 22) |
 | Logon Type | Normal |
 | User / Password | from the portal |
+
+As of 2026-12 the portal gives an SFTP URL, `sftp://subftp@sftp-private.ncbi.nlm.nih.gov/uploads/<name>`,
+which replaced the older plain-FTP host.
 
 **Transfer Settings tab**
 
 | Setting | Value |
 |---|---|
-| Transfer mode | Passive |
 | Limit simultaneous connections | tick, max 5 |
 
 **Then, before transferring:** Transfer menu -> Transfer type -> **Binary**.

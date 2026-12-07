@@ -15,9 +15,14 @@
 # "Aspera command line".
 #
 #   NCBI_UPLOAD_FOLDER   required, your personal folder, e.g. uploads/jane.doe_a1b2c3d4
-#   NCBI_UPLOAD_MODE     ftp (default, needs lftp: brew install lftp) or ascp
-#   NCBI_FTP_USER        ftp mode, default subftp
-#   NCBI_FTP_PASS        ftp mode, required
+#   NCBI_UPLOAD_MODE     sftp (default; what the portal currently shows), ftp, or ascp.
+#                        sftp and ftp need lftp: brew install lftp
+#   NCBI_FTP_USER        sftp/ftp, default subftp
+#   NCBI_FTP_PASS        sftp/ftp, required
+#
+# The portal shows the folder as a URL, e.g.
+#   sftp://subftp@sftp-private.ncbi.nlm.nih.gov/uploads/jane.doe_a1b2c3d4/...
+# NCBI_UPLOAD_FOLDER is the uploads/<name> part, without anything after it.
 #   NCBI_ASPERA_KEY      ascp mode, required: path to the key file from the portal
 #
 # Re-running is safe: both modes resume partial files and skip complete ones.
@@ -77,26 +82,28 @@ fi
 FOLDER="${NCBI_UPLOAD_FOLDER:-}"
 FOLDER="${FOLDER%/}"
 [ -n "$FOLDER" ] || { echo "Set NCBI_UPLOAD_FOLDER (from the portal) first."; exit 1; }
-MODE="${NCBI_UPLOAD_MODE:-ftp}"
+MODE="${NCBI_UPLOAD_MODE:-sftp}"
 DEST="$FOLDER/$REMOTE_SUB"
 
 case "$MODE" in
-  ftp)
+  sftp|ftp)
+    if [ "$MODE" = sftp ]; then URL="sftp://sftp-private.ncbi.nlm.nih.gov"
+    else                        URL="ftp://ftp-private.ncbi.nlm.nih.gov"; fi
     command -v lftp >/dev/null || { echo "lftp not installed: brew install lftp"; exit 1; }
     [ -n "${NCBI_FTP_PASS:-}" ] || { echo "Set NCBI_FTP_PASS first."; exit 1; }
     # Credentials go to lftp in its command file (mode 600), not on the command line,
     # so the password does not show up in `ps`.
     umask 077
     {
-      printf 'set ftp:passive-mode on\n'
+      printf 'set ftp:passive-mode on\nset sftp:auto-confirm yes\n'
       printf 'set net:max-retries 10\nset net:reconnect-interval-base 15\n'
-      printf 'open -u "%s,%s" ftp-private.ncbi.nlm.nih.gov\n' \
-             "${NCBI_FTP_USER:-subftp}" "$NCBI_FTP_PASS"
+      printf 'open -u "%s,%s" %s\n' \
+             "${NCBI_FTP_USER:-subftp}" "$NCBI_FTP_PASS" "$URL"
       printf 'mkdir -p -f "%s"\ncd "%s"\n' "$DEST" "$DEST"
       while IFS= read -r f; do printf 'put -c "%s/%s"\n' "$SRC" "$f"; done < "$tmp/staged"
       printf 'ls\nbye\n'
     } > "$tmp/cmds"
-    echo "Uploading $n files to $DEST (lftp, binary) ..."
+    echo "Uploading $n files to $DEST ($MODE via lftp) ..."
     lftp -f "$tmp/cmds" | tee "$tmp/remote_ls"
 
     # Compare remote sizes: the file's line in the server listing must contain its
@@ -131,5 +138,5 @@ case "$MODE" in
     echo "Done. Confirm $n files in $REMOTE_SUB on the portal's file-upload step."
     ;;
 
-  *) echo "Unknown NCBI_UPLOAD_MODE: $MODE (ftp or ascp)"; exit 1 ;;
+  *) echo "Unknown NCBI_UPLOAD_MODE: $MODE (sftp, ftp or ascp)"; exit 1 ;;
 esac
