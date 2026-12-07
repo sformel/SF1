@@ -54,8 +54,7 @@ BioSample→SRA visibility come from the same indexing pass. The BioSamples had 
 roughly 28 minutes earlier, which is well within the normal few-hour window.
 
 Resolution: by 2026-12-06 all 32 BioSamples were indexed and linked to PRJNA745438,
-and the SRA submissions went through with the same sheets. (`sra_support_email.txt` was
-drafted for the helpdesk but is no longer needed.)
+and the SRA submissions went through with the same sheets.
 
 **Do not** work around it by switching to the `SRA_metadata.xlsx` template variant that
 leads with `sample_name`. That variant registers BioSamples and SRA together and would
